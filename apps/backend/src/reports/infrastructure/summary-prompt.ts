@@ -1,5 +1,6 @@
 import { TranscriptSegment } from '@/reports/domain/entries/transcript-segment';
 import { SummarizerInput } from '@/reports/domain/ports/summarizer.port';
+import { ReportSummary, reportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
 
 /**
  * `generationConfig.responseSchema` (OpenAPI-subset — type은 대문자 enum: OBJECT/STRING/ARRAY).
@@ -136,4 +137,94 @@ export function buildPrompt(input: SummarizerInput): string {
   lines.push('  "keyTopics": [{ "topic": string, "points": string[] }]');
   lines.push('}');
   return lines.join('\n');
+}
+
+/**
+ * 모델이 돌려준 JSON 객체를 요약 VO로 바꾼다. 스키마가 강제돼도 어긋난 값은 throw 한다.
+ * 어느 모델이든 응답 계약은 위 스키마 하나라 어댑터마다 따로 두지 않는다.
+ */
+export function parseSummaryResponse(raw: unknown): ReportSummary {
+  if (typeof raw !== 'object' || raw === null) {
+    throw new Error('summary response is not an object');
+  }
+  const parsed = raw as {
+    title?: unknown;
+    overview?: unknown;
+    decisions?: unknown;
+    actionItems?: unknown;
+    keyTopics?: unknown;
+  };
+  return reportSummary({
+    title: asString(parsed.title, 'title'),
+    overview: asString(parsed.overview, 'overview'),
+    decisions: asStringArray(parsed.decisions, 'decisions'),
+    actionItems: asActionItemArray(parsed.actionItems),
+    keyTopics: asKeyTopicArray(parsed.keyTopics),
+  });
+}
+
+function asString(value: unknown, field: string): string {
+  if (typeof value !== 'string') {
+    throw new Error(`summary response field "${field}" is not a string`);
+  }
+  return value;
+}
+
+function asStringArray(value: unknown, field: string): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`summary response field "${field}" is not an array`);
+  }
+  return value.map((v, i) => {
+    if (typeof v !== 'string') {
+      throw new Error(`summary response field "${field}[${i}]" is not a string`);
+    }
+    return v;
+  });
+}
+
+/** 모델이 모르는 선택 필드를 생략하지 않고 빈 문자열로 채워 보내는 경우가 있다 — 없는 값으로 본다. */
+function asOptionalString(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') {
+    throw new Error(`summary response field "${field}" is not a string`);
+  }
+  return value.trim().length === 0 ? undefined : value;
+}
+
+function asActionItemArray(value: unknown): Array<{ owner?: string; task: string; due?: string }> {
+  if (!Array.isArray(value)) {
+    throw new Error('summary response field "actionItems" is not an array');
+  }
+  return value.map((v, i) => {
+    if (typeof v !== 'object' || v === null) {
+      throw new Error(`summary response field "actionItems[${i}]" is not an object`);
+    }
+    const item = v as { owner?: unknown; task?: unknown; due?: unknown };
+    if (typeof item.task !== 'string') {
+      throw new Error(`summary response field "actionItems[${i}].task" is not a string`);
+    }
+    const result: { owner?: string; task: string; due?: string } = { task: item.task };
+    const owner = asOptionalString(item.owner, `actionItems[${i}].owner`);
+    if (owner !== undefined) result.owner = owner;
+    const due = asOptionalString(item.due, `actionItems[${i}].due`);
+    if (due !== undefined) result.due = due;
+    return result;
+  });
+}
+
+function asKeyTopicArray(value: unknown): Array<{ topic: string; points: string[] }> {
+  if (!Array.isArray(value)) {
+    throw new Error('summary response field "keyTopics" is not an array');
+  }
+  return value.map((v, i) => {
+    if (typeof v !== 'object' || v === null) {
+      throw new Error(`summary response field "keyTopics[${i}]" is not an object`);
+    }
+    const item = v as { topic?: unknown; points?: unknown };
+    if (typeof item.topic !== 'string') {
+      throw new Error(`summary response field "keyTopics[${i}].topic" is not a string`);
+    }
+    const points = asStringArray(item.points, `keyTopics[${i}].points`);
+    return { topic: item.topic, points };
+  });
 }
