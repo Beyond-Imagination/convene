@@ -46,8 +46,42 @@ export const SUMMARY_RESPONSE_SCHEMA = {
   propertyOrdering: ['title', 'overview', 'decisions', 'actionItems', 'keyTopics'],
 } as const;
 
-/** 위 스키마와 같은 계약의 표준 JSON Schema(Claude `output_config.format`용). */
-export const SUMMARY_JSON_SCHEMA: Record<string, unknown> = {};
+/** 위 스키마와 같은 계약의 표준 JSON Schema(Claude `output_config.format`용). object마다 추가 필드를 막아야 받아준다. */
+export const SUMMARY_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    overview: { type: 'string' },
+    decisions: { type: 'array', items: { type: 'string' } },
+    actionItems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          owner: { type: 'string' },
+          task: { type: 'string' },
+          due: { type: 'string' },
+        },
+        required: ['task'],
+        additionalProperties: false,
+      },
+    },
+    keyTopics: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          topic: { type: 'string' },
+          points: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['topic', 'points'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['title', 'overview', 'decisions', 'actionItems', 'keyTopics'],
+  additionalProperties: false,
+};
 
 interface Utterance {
   startMs: number;

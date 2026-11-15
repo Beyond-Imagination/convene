@@ -1,7 +1,9 @@
+import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
 import { Module } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 
 import { resolveAdminConfig } from '@/config/admin.config';
+import { resolveBedrockConfig } from '@/config/bedrock.config';
 import { resolveGeminiConfig } from '@/config/gemini.config';
 import { ReportFinalizationService } from '@/reports/application/report-finalization.service';
 import { ReportLookupService } from '@/reports/application/report-lookup.service';
@@ -9,6 +11,7 @@ import { ReportMeetingLifecycleListener } from '@/reports/application/report-mee
 import { ReportPipelineListener } from '@/reports/application/report-pipeline.listener';
 import { REPORT_REPOSITORY } from '@/reports/domain/ports/report.repository';
 import { SUMMARIZER } from '@/reports/domain/ports/summarizer.port';
+import { BedrockSummarizer } from '@/reports/infrastructure/bedrock.summarizer';
 import { GeminiSummarizer } from '@/reports/infrastructure/gemini.summarizer';
 import { MongoReportRepository } from '@/reports/infrastructure/mongo-report.repository';
 import { NoopSummarizer } from '@/reports/infrastructure/noop.summarizer';
@@ -35,6 +38,17 @@ import { PinoLoggerAdapter } from '@/shared-kernel/infrastructure/pino-logger.ad
     {
       provide: SUMMARIZER,
       useFactory: (logger: PinoLogger) => {
+        const bedrock = resolveBedrockConfig();
+        if (bedrock !== null) {
+          return new BedrockSummarizer(
+            new AnthropicBedrockMantle({
+              awsRegion: bedrock.region,
+              timeout: bedrock.timeoutMs,
+              maxRetries: bedrock.maxAttempts - 1,
+            }),
+            bedrock.model,
+          );
+        }
         const config = resolveGeminiConfig();
         if (config === null) {
           logger.warn(
