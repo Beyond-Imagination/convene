@@ -46,6 +46,9 @@ export const SUMMARY_RESPONSE_SCHEMA = {
   propertyOrdering: ['title', 'overview', 'decisions', 'actionItems', 'keyTopics'],
 } as const;
 
+/** 위 스키마와 같은 계약의 표준 JSON Schema(Claude `output_config.format`용). */
+export const SUMMARY_JSON_SCHEMA: Record<string, unknown> = {};
+
 interface Utterance {
   startMs: number;
   speaker: string;

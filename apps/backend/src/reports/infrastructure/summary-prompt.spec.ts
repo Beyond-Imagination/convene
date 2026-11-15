@@ -1,7 +1,7 @@
 import { TranscriptSegment, transcriptSegment } from '@/reports/domain/entries/transcript-segment';
 import { ChatEntry, chatEntry } from '@/shared-kernel/domain/value-objects/chat-entry';
 
-import { buildPrompt } from './summary-prompt';
+import { buildPrompt, SUMMARY_JSON_SCHEMA, SUMMARY_RESPONSE_SCHEMA } from './summary-prompt';
 
 /**
  * 프롬프트 한 줄에 붙는 메타데이터가 발화 본문만큼 길어 입력 토큰을 잡아먹는다.
@@ -137,5 +137,53 @@ describe('buildPrompt', () => {
     expect(prompt).toContain('Output format');
     expect(prompt).toContain('Korean');
     expect(prompt).toContain('"keyTopics"');
+  });
+});
+
+/** 스키마를 필드 이름·필수 여부·타입만 남긴 꼴로 줄인다. 두 표기법이 같은 계약인지 비교하는 데 쓴다. */
+function contractOf(schema: unknown): unknown {
+  const node = schema as {
+    type: string;
+    properties?: Record<string, unknown>;
+    items?: unknown;
+    required?: readonly string[];
+  };
+  const type = node.type.toLowerCase();
+  if (type === 'object') {
+    const properties = node.properties ?? {};
+    return {
+      type,
+      required: [...(node.required ?? [])].sort(),
+      properties: Object.fromEntries(
+        Object.keys(properties)
+          .sort()
+          .map((key) => [key, contractOf(properties[key])]),
+      ),
+    };
+  }
+  if (type === 'array') return { type, items: contractOf(node.items) };
+  return { type };
+}
+
+function objectNodes(schema: unknown): Array<Record<string, unknown>> {
+  const node = schema as Record<string, unknown>;
+  const children = [
+    ...Object.values((node.properties as Record<string, unknown> | undefined) ?? {}),
+    ...(node.items === undefined ? [] : [node.items]),
+  ];
+  return [...(node.type === 'object' ? [node] : []), ...children.flatMap(objectNodes)];
+}
+
+describe('SUMMARY_JSON_SCHEMA', () => {
+  it('Gemini용 스키마와 필드·필수 여부·타입이 같다', () => {
+    expect(contractOf(SUMMARY_JSON_SCHEMA)).toEqual(contractOf(SUMMARY_RESPONSE_SCHEMA));
+  });
+
+  it('모든 object가 추가 필드를 막는다', () => {
+    const objects = objectNodes(SUMMARY_JSON_SCHEMA);
+    expect(objects.length).toBeGreaterThan(0);
+    for (const object of objects) {
+      expect(object.additionalProperties).toBe(false);
+    }
   });
 });
