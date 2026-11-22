@@ -10,6 +10,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
+
 import { DEFAULT_GEMINI_MODEL } from '@/config/gemini.config';
 import { GeminiSummarizer } from '@/reports/infrastructure/gemini.summarizer';
 import { isRetryableHttpStatus, withRetry } from '@/shared-kernel/infrastructure/retry';
@@ -95,6 +97,66 @@ function runId(): string {
 }
 
 /** 응답이 JSON으로 깨지는 건(반복 루프·토큰 한도 절단) 다시 부르면 대개 풀린다. 마지막 원문은 dumpPath에 남긴다. */
+/** Gemini responseSchema(대문자 타입·propertyOrdering)를 Claude가 받는 표준 JSON Schema로 바꾼다. */
+function toJsonSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(toJsonSchema);
+  if (typeof schema !== 'object' || schema === null) return schema;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === 'propertyOrdering' || key === 'maxItems') continue;
+    if (key === 'type' && typeof value === 'string') out.type = value.toLowerCase();
+    else if (key === 'properties' && typeof value === 'object' && value !== null)
+      out.properties = Object.fromEntries(
+        Object.entries(value).map(([name, child]) => [name, toJsonSchema(child)]),
+      );
+    else out[key] = toJsonSchema(value);
+  }
+  if (out.type === 'object') out.additionalProperties = false;
+  return out;
+}
+
+/** effort를 받지 않는 모델(400). */
+const NO_EFFORT_MODELS = ['claude-haiku-4-5'];
+
+/** 운영 BedrockSummarizer와 같은 요청 꼴(스키마 강제·effort low·temperature 없음)로 부른다. */
+async function generateJsonBedrock(
+  model: string,
+  prompt: string,
+  schema: object,
+  dumpPath: string,
+): Promise<CallResult> {
+  const client = new AnthropicBedrock({
+    awsRegion: requireEnv('AWS_REGION'),
+    timeout: Number(process.env.BENCH_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS),
+    maxRetries: 3,
+  });
+  const message = await client.messages.create({
+    model,
+    max_tokens: 16_000,
+    messages: [{ role: 'user', content: prompt }],
+    output_config: {
+      ...(NO_EFFORT_MODELS.some((m) => model.includes(m)) ? {} : { effort: 'low' as const }),
+      format: { type: 'json_schema', schema: toJsonSchema(schema) as Record<string, unknown> },
+    },
+  });
+  const text = message.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('');
+  const usage: Usage = {
+    promptTokenCount: message.usage.input_tokens,
+    candidatesTokenCount: message.usage.output_tokens,
+    totalTokenCount: message.usage.input_tokens + message.usage.output_tokens,
+  };
+  try {
+    return { json: JSON.parse(text), usage };
+  } catch (e) {
+    writeFileSync(dumpPath, text);
+    throw new Error(
+      `JSON parse failed (stop_reason=${message.stop_reason}, ${text.length} chars, raw → ${dumpPath}): ${e}`,
+    );
+  }
+}
+
 async function generateJson(
   model: string,
   prompt: string,
@@ -103,6 +165,7 @@ async function generateJson(
   dumpPath: string,
   options: GenerateOptions = {},
 ): Promise<CallResult> {
+  if (model.includes('anthropic.')) return generateJsonBedrock(model, prompt, schema, dumpPath);
   const baseUrl = process.env.GEMINI_BASE_URL ?? DEFAULT_BASE_URL;
   const url = `${baseUrl}/v1beta/models/${model}:generateContent?key=${requireEnv('GEMINI_API_KEY')}`;
   const timeoutMs = Number(process.env.BENCH_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS);
