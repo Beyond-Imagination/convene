@@ -1,4 +1,4 @@
-import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
+import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 import { Module } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 
@@ -41,7 +41,7 @@ import { PinoLoggerAdapter } from '@/shared-kernel/infrastructure/pino-logger.ad
         const bedrock = resolveBedrockConfig();
         if (bedrock !== null) {
           return new BedrockSummarizer(
-            new AnthropicBedrockMantle({
+            new AnthropicBedrock({
               awsRegion: bedrock.region,
               timeout: bedrock.timeoutMs,
               maxRetries: bedrock.maxAttempts - 1,

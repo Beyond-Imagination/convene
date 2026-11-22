@@ -1,4 +1,4 @@
-import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
+import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 import { Injectable } from '@nestjs/common';
 
 import { SummarizerInput, SummarizerPort } from '@/reports/domain/ports/summarizer.port';
@@ -23,7 +23,7 @@ const SUMMARY_EFFORT = 'low';
 @Injectable()
 export class BedrockSummarizer implements SummarizerPort {
   constructor(
-    private readonly client: AnthropicBedrockMantle,
+    private readonly client: AnthropicBedrock,
     private readonly model: string,
   ) {}
 

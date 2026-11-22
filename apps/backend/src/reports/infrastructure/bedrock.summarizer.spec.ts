@@ -1,17 +1,17 @@
-import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
+import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 
 import { buildPrompt, SUMMARY_JSON_SCHEMA } from '@/reports/infrastructure/summary-prompt';
 
 import { BedrockSummarizer } from './bedrock.summarizer';
 
 /**
- * Bedrock Mantle(Claude Messages API) SummarizerPort 어댑터 spec.
+ * Bedrock Runtime(Claude Messages API) SummarizerPort 어댑터 spec.
  *
- * 요청: POST https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages
+ * 요청: POST https://bedrock-runtime.{region}.amazonaws.com/model/{model}/invoke
  * 응답: { content: [{ type: 'text', text: '<json string>' }], stop_reason, ... }
  */
 describe('BedrockSummarizer', () => {
-  const model = 'anthropic.claude-haiku-5-5';
+  const model = 'global.anthropic.claude-haiku-5-5';
   const input = {
     transcript: [],
     chat: [],
@@ -49,7 +49,7 @@ describe('BedrockSummarizer', () => {
 
   function setup(response: Response): { summarizer: BedrockSummarizer; fetchMock: jest.Mock } {
     const fetchMock = jest.fn().mockResolvedValue(response);
-    const client = new AnthropicBedrockMantle({
+    const client = new AnthropicBedrock({
       awsRegion: 'ap-northeast-2',
       skipAuth: true,
       maxRetries: 0,
@@ -58,7 +58,7 @@ describe('BedrockSummarizer', () => {
     return { summarizer: new BedrockSummarizer(client, model), fetchMock };
   }
 
-  it('Mantle messages 엔드포인트로 스키마 강제·낮은 effort 요청을 보내고 temperature는 보내지 않는다', async () => {
+  it('Runtime invoke 엔드포인트로 스키마 강제·낮은 effort 요청을 보내고 temperature는 보내지 않는다', async () => {
     const { summarizer, fetchMock } = setup(
       messageResponse([{ type: 'text', text: summaryJson([{ task: '회의록 공유' }]) }]),
     );
@@ -67,11 +67,12 @@ describe('BedrockSummarizer', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(String(url)).toBe('https://bedrock-mantle.ap-northeast-2.api.aws/anthropic/v1/messages');
+    expect(String(url)).toBe(
+      `https://bedrock-runtime.ap-northeast-2.amazonaws.com/model/${model}/invoke`,
+    );
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
     expect(body).toEqual(
       expect.objectContaining({
-        model,
         messages: [{ role: 'user', content: buildPrompt(input) }],
         output_config: {
           effort: 'low',
