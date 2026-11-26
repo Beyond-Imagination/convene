@@ -7,7 +7,15 @@
 export const SOURCES = ['web', 'notion-issue'] as const;
 export type Source = (typeof SOURCES)[number];
 
-export const MEETING_TYPES = ['general', 'retrospective', 'weekly-sync'] as const;
+/** general은 "자동" — 요약 형식을 모델이 가른다. */
+export const MEETING_TYPES = [
+  'general',
+  'meeting',
+  'study',
+  'seminar',
+  'retrospective',
+  'weekly-sync',
+] as const;
 export type MeetingType = (typeof MEETING_TYPES)[number];
 
 /** 예약(코드만 발급) → 열림(첫 입장) → 종료. */

@@ -1,8 +1,15 @@
 import { asMeetingType, DEFAULT_MEETING_TYPE, MEETING_TYPES } from './meeting-type';
 
 describe('MeetingType', () => {
-  it('general/retrospective/weekly-sync 세 가지를 포함한다', () => {
-    expect(MEETING_TYPES).toEqual(['general', 'retrospective', 'weekly-sync']);
+  it('자동(general)·회의·스터디·세미나와 노션 회고·주간 공유 유형을 포함한다', () => {
+    expect(MEETING_TYPES).toEqual([
+      'general',
+      'meeting',
+      'study',
+      'seminar',
+      'retrospective',
+      'weekly-sync',
+    ]);
   });
 
   it('기본값은 general이다', () => {

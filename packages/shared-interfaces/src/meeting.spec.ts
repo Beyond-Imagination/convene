@@ -51,8 +51,15 @@ describe('meeting wire format', () => {
     expect([r1.source, r2.externalReference?.issueId]).toEqual(['web', 'NTN-1']);
   });
 
-  it('MEETING_TYPES는 general/retrospective/weekly-sync 세 가지를 가진다', () => {
-    expect(MEETING_TYPES).toEqual(['general', 'retrospective', 'weekly-sync']);
+  it('MEETING_TYPES는 자동(general)·회의·스터디·세미나·회고·주간 공유를 가진다', () => {
+    expect(MEETING_TYPES).toEqual([
+      'general',
+      'meeting',
+      'study',
+      'seminar',
+      'retrospective',
+      'weekly-sync',
+    ]);
   });
 
   it('MeetingType은 MEETING_TYPES의 literal union이다 (컴파일 체크)', () => {
