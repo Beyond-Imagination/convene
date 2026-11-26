@@ -1,5 +1,14 @@
 import { SummarizerInput } from '@/reports/domain/ports/summarizer.port';
-import { buildPrompt, SUMMARY_RESPONSE_SCHEMA } from '@/reports/infrastructure/summary-prompt';
+import { buildPrompt, summaryGeminiSchema } from '@/reports/infrastructure/summary-prompt';
+
+type SchemaNode = { [key: string]: unknown };
+
+/** 운영 GeminiSummarizer가 회의 형식에 쓰는 스키마. 아래 상한 스키마가 중첩 필드를 펼쳐 쓴다. */
+const SUMMARY_RESPONSE_SCHEMA = summaryGeminiSchema('meeting') as SchemaNode & {
+  properties: SchemaNode & {
+    keyTopics: SchemaNode & { items: SchemaNode & { properties: { points: SchemaNode } } };
+  };
+};
 
 /** 운영 GeminiSummarizer와 같은 값. */
 const PROD_TEMPERATURE = 0.2;

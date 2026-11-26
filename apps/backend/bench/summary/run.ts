@@ -248,11 +248,14 @@ async function validateForProd(summary: unknown): Promise<string | null> {
   );
   const now = new Date();
   try {
-    await adapter.summarize({
-      transcript: [],
-      chat: [],
-      meta: { meetingId: '-', code: '-', startedAt: now, endedAt: now },
-    });
+    await adapter.summarize(
+      {
+        transcript: [],
+        chat: [],
+        meta: { meetingId: '-', code: '-', startedAt: now, endedAt: now },
+      },
+      'meeting',
+    );
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
