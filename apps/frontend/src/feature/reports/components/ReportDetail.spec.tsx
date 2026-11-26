@@ -90,6 +90,7 @@ describe('ReportDetail View', () => {
         {...baseVm({
           report: baseDetail({
             summary: {
+              kind: 'meeting',
               title: '주간 미팅 요약',
               overview: '이번 주는 마이그레이션을 마무리한다.',
               decisions: ['v1 출시 일정 확정'],
@@ -108,6 +109,62 @@ describe('ReportDetail View', () => {
     expect(screen.getByText(/배포 스크립트 작성/)).toBeInTheDocument();
     expect(screen.getByText('인프라')).toBeInTheDocument();
     expect(screen.getByText('EC2 t3.small 한 대로 시작')).toBeInTheDocument();
+  });
+
+  it('스터디 요약은 학습 내용·질문과 답·과제·안내를 노출하고 미해결 질문을 표시한다', () => {
+    render(
+      <ReportDetail
+        {...baseVm({
+          report: baseDetail({
+            summary: {
+              kind: 'study',
+              title: '3주차 스터디',
+              overview: '격리 수준을 읽었다.',
+              concepts: [{ topic: 'MVCC', points: ['스냅샷으로 읽는다'] }],
+              qna: [
+                { question: '팬텀 리드는?', answer: '범위 조회 사이 삽입' },
+                { question: '락 범위는?' },
+              ],
+              assignments: [{ owner: '민수', task: '다음 장 발제' }],
+              notices: ['다음 주 목요일'],
+            },
+          }),
+        })}
+      />,
+    );
+    for (const title of ['학습 내용', '질문과 답', '과제', '안내']) {
+      expect(screen.getByRole('region', { name: title })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('region', { name: '결정 사항' })).toBeNull();
+    expect(screen.getByText('MVCC')).toBeInTheDocument();
+    expect(screen.getByText('범위 조회 사이 삽입')).toBeInTheDocument();
+    expect(screen.getByText('미해결')).toBeInTheDocument();
+    expect(screen.getByText('다음 장 발제')).toBeInTheDocument();
+  });
+
+  it('세미나 요약은 발표별 정리에 제목·발표자를 노출한다', () => {
+    render(
+      <ReportDetail
+        {...baseVm({
+          report: baseDetail({
+            summary: {
+              kind: 'seminar',
+              title: '함수형 세미나',
+              overview: '두 발표',
+              sessions: [{ title: '하스켈 입문', speaker: '지훈', points: ['순수 함수'] }],
+              qna: [],
+              takeaways: ['부작용 경계'],
+              notices: [],
+            },
+          }),
+        })}
+      />,
+    );
+    expect(screen.getByRole('region', { name: '발표별 정리' })).toBeInTheDocument();
+    expect(screen.getByText('하스켈 입문')).toBeInTheDocument();
+    expect(screen.getByText('지훈')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '핵심 인사이트' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '질문과 답' })).toBeNull();
   });
 
   it('참가자 목록을 닉네임으로 노출한다', () => {

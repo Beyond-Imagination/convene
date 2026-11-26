@@ -8,6 +8,7 @@ export function CreateMeetingForm({
   status,
   errorMessage,
   register,
+  meetingTypeOptions,
   errors,
   handleSubmit,
 }: CreateMeetingFormProps) {
@@ -39,6 +40,29 @@ export function CreateMeetingForm({
             className="field-input"
             {...register('title')}
           />
+        </div>
+
+        <div>
+          <label
+            htmlFor="create-type"
+            className="field-label"
+          >
+            회의 유형
+          </label>
+          <select
+            id="create-type"
+            className="field-input"
+            {...register('meetingType')}
+          >
+            {meetingTypeOptions.map((o) => (
+              <option
+                key={o.value}
+                value={o.value}
+              >
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>
