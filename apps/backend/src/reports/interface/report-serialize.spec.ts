@@ -4,14 +4,13 @@ import { MeetingReport } from '@/reports/domain/meeting-report';
 import { notionPushResult } from '@/reports/domain/value-objects/notion-push-result';
 import { reportListCriteria } from '@/reports/domain/value-objects/report-list-query';
 import { chatEntry } from '@/shared-kernel/domain/value-objects/chat-entry';
-import { externalReference, NO_EXTERNAL_REFERENCE } from '@/shared-kernel/domain/value-objects/external-reference';
-import { reportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
-
 import {
-  toReportDetailResponse,
-  toReportListItem,
-  toReportListResponse,
-} from './report-serialize';
+  externalReference,
+  NO_EXTERNAL_REFERENCE,
+} from '@/shared-kernel/domain/value-objects/external-reference';
+import { reportSummary, studySummary } from '@/shared-kernel/domain/value-objects/report-summary';
+
+import { toReportDetailResponse, toReportListItem, toReportListResponse } from './report-serialize';
 
 const startedAt = new Date('2026-01-01T00:00:00Z');
 const tJoin = new Date('2026-01-01T00:01:00Z');
@@ -48,6 +47,30 @@ describe('toReportListItem', () => {
       pipeline: { sttStatus: 'pending', summaryStatus: 'pending' },
       title: null,
       notionSynced: false,
+    });
+  });
+
+  it('스터디 요약은 kind와 스터디 필드로 직렬화한다', () => {
+    const report = makeDraft();
+    report.applyTranscript([transcriptSegment({ text: '안녕', startMs: 0, endMs: 1500 })]);
+    report.applySummary(
+      studySummary({
+        title: '3주차',
+        overview: '격리 수준',
+        concepts: [{ topic: 'MVCC', points: ['스냅샷'] }],
+        qna: [{ question: '팬텀 리드는?' }],
+        assignments: [{ task: '다음 장 발제', owner: '민수' }],
+        notices: ['다음 주 목요일'],
+      }),
+    );
+    expect(toReportDetailResponse(report).summary).toEqual({
+      kind: 'study',
+      title: '3주차',
+      overview: '격리 수준',
+      concepts: [{ topic: 'MVCC', points: ['스냅샷'] }],
+      qna: [{ question: '팬텀 리드는?' }],
+      assignments: [{ owner: '민수', task: '다음 장 발제' }],
+      notices: ['다음 주 목요일'],
     });
   });
 
@@ -156,6 +179,7 @@ describe('toReportDetailResponse', () => {
     const detail = toReportDetailResponse(report);
     expect(detail.transcript).toEqual([{ speaker: '준', text: '안녕', startMs: 0, endMs: 1500 }]);
     expect(detail.summary).toEqual({
+      kind: 'meeting',
       title: '회의 요약',
       overview: '한 줄',
       decisions: ['결정 1'],
@@ -190,17 +214,23 @@ describe('toReportDetailResponse', () => {
 });
 
 describe('toReportListResponse', () => {
-  const criteria = (page: number, size: number) => reportListCriteria({ page, size, sort: 'latest' });
+  const criteria = (page: number, size: number) =>
+    reportListCriteria({ page, size, sort: 'latest' });
 
   it('items를 직렬화하고 페이지 메타를 criteria + 전체 개수로 구성한다', () => {
-    const response = toReportListResponse({ items: [makeDraft()], totalItems: 43 }, criteria(2, 20));
+    const response = toReportListResponse(
+      { items: [makeDraft()], totalItems: 43 },
+      criteria(2, 20),
+    );
     expect(response.items).toHaveLength(1);
     expect(response.items[0].id).toBe('r1');
     expect(response.page).toEqual({ number: 2, size: 20, totalItems: 43, totalPages: 3 });
   });
 
   it('마지막 페이지가 딱 나누어떨어지면 totalPages는 그대로다', () => {
-    expect(toReportListResponse({ items: [], totalItems: 40 }, criteria(1, 20)).page.totalPages).toBe(2);
+    expect(
+      toReportListResponse({ items: [], totalItems: 40 }, criteria(1, 20)).page.totalPages,
+    ).toBe(2);
   });
 
   it('결과가 없으면 totalPages는 0이다', () => {

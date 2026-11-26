@@ -6,9 +6,13 @@ import { transcriptSegment } from '@/reports/domain/entries/transcript-segment';
 import { MeetingReport } from '@/reports/domain/meeting-report';
 import { notionPushResult } from '@/reports/domain/value-objects/notion-push-result';
 import { reportListCriteria } from '@/reports/domain/value-objects/report-list-query';
-import { externalReference, NO_EXTERNAL_REFERENCE } from '@/shared-kernel/domain/value-objects/external-reference';
+import {
+  externalReference,
+  NO_EXTERNAL_REFERENCE,
+} from '@/shared-kernel/domain/value-objects/external-reference';
 import { reportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
 
+import { MEETING_REPORT_COLLECTION } from './meeting-report.schema';
 import { MongoReportRepository } from './mongo-report.repository';
 
 jest.setTimeout(60_000);
@@ -136,6 +140,27 @@ describe('MongoReportRepository', () => {
     expect(found!.snapshot()).toEqual(r.snapshot());
     expect(found!.isFinalized).toBe(true);
     expect(found!.pushedToNotion?.pageId).toBe('p1');
+  });
+
+  it('kind 없이 저장된 기존 요약은 회의 형식으로 읽힌다', async () => {
+    const r = makeReport('r-old', 'mtg-old');
+    r.applyTranscript([transcriptSegment({ text: 'hi', startMs: 0, endMs: 100 })]);
+    r.applySummary(
+      reportSummary({
+        title: '예전 회의',
+        overview: '요약',
+        decisions: [],
+        actionItems: [],
+        keyTopics: [],
+      }),
+    );
+    await repo.save(r);
+    await connection
+      .collection(MEETING_REPORT_COLLECTION)
+      .updateOne({ _id: 'r-old' as never }, { $unset: { 'summary.kind': '' } });
+
+    const found = await repo.findById('r-old');
+    expect(found!.summary?.kind).toBe('meeting');
   });
 
   it('externalReference.issueId도 round-trip 된다(v2 노션 대비)', async () => {

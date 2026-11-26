@@ -1,6 +1,12 @@
 import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 
-import { buildPrompt, SUMMARY_JSON_SCHEMA } from '@/reports/infrastructure/summary-prompt';
+import {
+  buildClassifyPrompt,
+  buildPrompt,
+  CLASSIFY_JSON_SCHEMA,
+  summaryJsonSchema,
+} from '@/reports/infrastructure/summary-prompt';
+import { MeetingSummary } from '@/shared-kernel/domain/value-objects/report-summary';
 
 import { BedrockSummarizer } from './bedrock.summarizer';
 
@@ -63,7 +69,7 @@ describe('BedrockSummarizer', () => {
       messageResponse([{ type: 'text', text: summaryJson([{ task: '회의록 공유' }]) }]),
     );
 
-    await summarizer.summarize(input);
+    await summarizer.summarize(input, 'meeting');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -73,10 +79,10 @@ describe('BedrockSummarizer', () => {
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
     expect(body).toEqual(
       expect.objectContaining({
-        messages: [{ role: 'user', content: buildPrompt(input) }],
+        messages: [{ role: 'user', content: buildPrompt(input, 'meeting') }],
         output_config: {
           effort: 'low',
-          format: { type: 'json_schema', schema: SUMMARY_JSON_SCHEMA },
+          format: { type: 'json_schema', schema: summaryJsonSchema('meeting') },
         },
       }),
     );
@@ -97,7 +103,7 @@ describe('BedrockSummarizer', () => {
       ]),
     );
 
-    const summary = await summarizer.summarize(input);
+    const summary = (await summarizer.summarize(input, 'meeting')) as MeetingSummary;
 
     expect(summary.title).toBe('주간 동기화');
     expect(summary.actionItems).toEqual([
@@ -113,7 +119,7 @@ describe('BedrockSummarizer', () => {
         messageResponse([{ type: 'text', text: '{"title":' }], stopReason),
       );
 
-      await expect(summarizer.summarize(input)).rejects.toThrow();
+      await expect(summarizer.summarize(input, 'meeting')).rejects.toThrow();
     },
   );
 
@@ -125,6 +131,37 @@ describe('BedrockSummarizer', () => {
       }),
     );
 
-    await expect(summarizer.summarize(input)).rejects.toThrow();
+    await expect(summarizer.summarize(input, 'meeting')).rejects.toThrow();
+  });
+
+  it('스터디 형식이면 스터디 스키마로 요청하고 스터디 요약을 돌려준다', async () => {
+    const study = JSON.stringify({
+      title: '3주차',
+      overview: '격리 수준을 읽었다.',
+      concepts: [{ topic: 'MVCC', points: ['스냅샷'] }],
+      qna: [],
+      assignments: [],
+      notices: [],
+    });
+    const { summarizer, fetchMock } = setup(messageResponse([{ type: 'text', text: study }]));
+
+    const summary = await summarizer.summarize(input, 'study');
+
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body.output_config.format.schema).toEqual(summaryJsonSchema('study'));
+    expect(body.messages[0].content).toBe(buildPrompt(input, 'study'));
+    expect(summary.kind).toBe('study');
+  });
+
+  it('형식 판정은 판정 스키마로 요청하고 모델이 고른 형식을 돌려준다', async () => {
+    const { summarizer, fetchMock } = setup(
+      messageResponse([{ type: 'text', text: JSON.stringify({ kind: 'seminar' }) }]),
+    );
+
+    await expect(summarizer.classify(input)).resolves.toBe('seminar');
+
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body.output_config.format.schema).toEqual(CLASSIFY_JSON_SCHEMA);
+    expect(body.messages[0].content).toBe(buildClassifyPrompt(input));
   });
 });

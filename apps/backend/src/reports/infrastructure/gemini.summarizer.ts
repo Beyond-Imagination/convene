@@ -2,11 +2,14 @@ import { Injectable } from '@nestjs/common';
 
 import { SummarizerInput, SummarizerPort } from '@/reports/domain/ports/summarizer.port';
 import {
+  buildClassifyPrompt,
   buildPrompt,
+  CLASSIFY_GEMINI_SCHEMA,
+  parseSummaryKind,
   parseSummaryResponse,
-  SUMMARY_RESPONSE_SCHEMA,
+  summaryGeminiSchema,
 } from '@/reports/infrastructure/summary-prompt';
-import { ReportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
+import { ReportSummary, SummaryKind } from '@/shared-kernel/domain/value-objects/report-summary';
 import { PinoLoggerAdapter } from '@/shared-kernel/infrastructure/pino-logger.adapter';
 import { isRetryableHttpStatus, withRetry } from '@/shared-kernel/infrastructure/retry';
 
@@ -58,14 +61,24 @@ export class GeminiSummarizer implements SummarizerPort {
     private readonly logger: PinoLoggerAdapter | null = null,
   ) {}
 
-  async summarize(input: SummarizerInput): Promise<ReportSummary> {
+  async classify(input: SummarizerInput): Promise<SummaryKind> {
+    const json = await this.generateJson(buildClassifyPrompt(input), CLASSIFY_GEMINI_SCHEMA);
+    return parseSummaryKind(json);
+  }
+
+  async summarize(input: SummarizerInput, kind: SummaryKind): Promise<ReportSummary> {
+    const json = await this.generateJson(buildPrompt(input, kind), summaryGeminiSchema(kind));
+    return parseSummaryResponse(json, kind);
+  }
+
+  private async generateJson(prompt: string, responseSchema: unknown): Promise<unknown> {
     const url = `${this.options.baseUrl}/v1beta/models/${this.options.model}:generateContent?key=${this.options.apiKey}`;
     const body = JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: buildPrompt(input) }] }],
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         responseMimeType: 'application/json',
         temperature: SUMMARY_TEMPERATURE,
-        responseSchema: SUMMARY_RESPONSE_SCHEMA,
+        responseSchema,
       },
     });
 
@@ -86,7 +99,7 @@ export class GeminiSummarizer implements SummarizerPort {
       throw new Error('Gemini generateContent response has no candidate text');
     }
 
-    return parseSummaryResponse(JSON.parse(text));
+    return JSON.parse(text) as unknown;
   }
 
   /** 타임아웃은 시도마다 새로 잡는다. 응답 body 읽기까지 abort 보호 범위에 둔다. */

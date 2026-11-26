@@ -3,11 +3,14 @@ import { Injectable } from '@nestjs/common';
 
 import { SummarizerInput, SummarizerPort } from '@/reports/domain/ports/summarizer.port';
 import {
+  buildClassifyPrompt,
   buildPrompt,
+  CLASSIFY_JSON_SCHEMA,
+  parseSummaryKind,
   parseSummaryResponse,
-  SUMMARY_JSON_SCHEMA,
+  summaryJsonSchema,
 } from '@/reports/infrastructure/summary-prompt';
-import { ReportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
+import { ReportSummary, SummaryKind } from '@/shared-kernel/domain/value-objects/report-summary';
 
 const MAX_TOKENS = 16_000;
 
@@ -27,14 +30,25 @@ export class BedrockSummarizer implements SummarizerPort {
     private readonly model: string,
   ) {}
 
-  async summarize(input: SummarizerInput): Promise<ReportSummary> {
+  async classify(input: SummarizerInput): Promise<SummaryKind> {
+    return parseSummaryKind(
+      await this.generateJson(buildClassifyPrompt(input), CLASSIFY_JSON_SCHEMA),
+    );
+  }
+
+  async summarize(input: SummarizerInput, kind: SummaryKind): Promise<ReportSummary> {
+    const json = await this.generateJson(buildPrompt(input, kind), summaryJsonSchema(kind));
+    return parseSummaryResponse(json, kind);
+  }
+
+  private async generateJson(prompt: string, schema: Record<string, unknown>): Promise<unknown> {
     const message = await this.client.messages.create({
       model: this.model,
       max_tokens: MAX_TOKENS,
-      messages: [{ role: 'user', content: buildPrompt(input) }],
+      messages: [{ role: 'user', content: prompt }],
       output_config: {
         effort: SUMMARY_EFFORT,
-        format: { type: 'json_schema', schema: SUMMARY_JSON_SCHEMA },
+        format: { type: 'json_schema', schema },
       },
     });
 
@@ -47,6 +61,6 @@ export class BedrockSummarizer implements SummarizerPort {
     if (text.length === 0) {
       throw new Error('Bedrock messages response has no text');
     }
-    return parseSummaryResponse(JSON.parse(text));
+    return JSON.parse(text) as unknown;
   }
 }

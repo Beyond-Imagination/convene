@@ -1,12 +1,22 @@
 import {
+  ReportActionItemWire,
   ReportDetailResponse,
+  ReportKeyTopicWire,
   ReportListItem,
   ReportListResponse,
   ReportPipelineWire,
+  ReportQnAWire,
+  ReportSummaryWire,
 } from '@convene/shared-interfaces';
 
 import { MeetingReport } from '@/reports/domain/meeting-report';
 import { Page, ReportListCriteria } from '@/reports/domain/value-objects/report-list-query';
+import {
+  ActionItem,
+  KeyTopic,
+  QnA,
+  ReportSummary,
+} from '@/shared-kernel/domain/value-objects/report-summary';
 
 /**
  * 도메인 → wire format 직렬화 helper.
@@ -76,21 +86,7 @@ export function toReportDetailResponse(report: MeetingReport): ReportDetailRespo
         ? { text: t.text, startMs: t.startMs, endMs: t.endMs }
         : { speaker: t.speaker, text: t.text, startMs: t.startMs, endMs: t.endMs },
     ),
-    summary:
-      snapshot.summary === null
-        ? null
-        : {
-            title: snapshot.summary.title,
-            overview: snapshot.summary.overview,
-            decisions: [...snapshot.summary.decisions],
-            actionItems: snapshot.summary.actionItems.map((a) =>
-              a.owner === undefined && a.due === undefined ? { task: a.task } : { ...a },
-            ),
-            keyTopics: snapshot.summary.keyTopics.map((k) => ({
-              topic: k.topic,
-              points: [...k.points],
-            })),
-          },
+    summary: snapshot.summary === null ? null : toSummaryWire(snapshot.summary),
     pipeline: toPipelineWire(snapshot.pipeline),
     pushedToNotion:
       snapshot.pushedToNotion === null
@@ -100,6 +96,57 @@ export function toReportDetailResponse(report: MeetingReport): ReportDetailRespo
             at: snapshot.pushedToNotion.at.toISOString(),
           },
   };
+}
+
+function actionItemWire(a: ActionItem): ReportActionItemWire {
+  return a.owner === undefined && a.due === undefined ? { task: a.task } : { ...a };
+}
+
+function topicWire(k: KeyTopic): ReportKeyTopicWire {
+  return { topic: k.topic, points: [...k.points] };
+}
+
+function qnaWire(q: QnA): ReportQnAWire {
+  return { ...q };
+}
+
+function toSummaryWire(summary: ReportSummary): ReportSummaryWire {
+  const header = { title: summary.title, overview: summary.overview };
+  switch (summary.kind) {
+    case 'meeting':
+      return {
+        kind: 'meeting',
+        ...header,
+        decisions: [...summary.decisions],
+        actionItems: summary.actionItems.map(actionItemWire),
+        keyTopics: summary.keyTopics.map(topicWire),
+      };
+    case 'study':
+      return {
+        kind: 'study',
+        ...header,
+        concepts: summary.concepts.map(topicWire),
+        qna: summary.qna.map(qnaWire),
+        assignments: summary.assignments.map(actionItemWire),
+        notices: [...summary.notices],
+      };
+    case 'seminar':
+      return {
+        kind: 'seminar',
+        ...header,
+        sessions: summary.sessions.map((s) => ({ ...s, points: [...s.points] })),
+        qna: summary.qna.map(qnaWire),
+        takeaways: [...summary.takeaways],
+        notices: [...summary.notices],
+      };
+    case 'general':
+      return {
+        kind: 'general',
+        ...header,
+        keyTopics: summary.keyTopics.map(topicWire),
+        actionItems: summary.actionItems.map(actionItemWire),
+      };
+  }
 }
 
 function toPipelineWire(p: MeetingReport['pipeline']): ReportPipelineWire {

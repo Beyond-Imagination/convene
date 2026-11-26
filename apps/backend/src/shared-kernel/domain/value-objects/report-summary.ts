@@ -67,33 +67,101 @@ export function keyTopic(input: { topic: string; points: string[] }): KeyTopic {
   return { topic, points };
 }
 
-/**
- * 회의 종료 후 LLM이 산출하는 "회사 회의록" 형태의 정제된 요약.
- *
- * Plain transcript/timeline이 아니라 의사결정·액션·핵심 토픽으로 구조화된 결과.
- */
-export interface ReportSummary {
+/** 스터디·세미나에서 나온 질문 한 건. 답이 없었으면 answer가 비어 있다(미해결). */
+export interface QnA {
+  readonly question: string;
+  readonly answer?: string;
+}
+
+const QUESTION_MAX = 500;
+const ANSWER_MAX = 1000;
+
+export function qna(input: { question: string; answer?: string }): QnA {
+  const question = input.question.trim();
+  if (question.length === 0 || question.length > QUESTION_MAX) {
+    throw new Error(`QnA.question must be 1~${QUESTION_MAX} chars after trim`);
+  }
+  if (input.answer === undefined) return { question };
+  const answer = input.answer.trim();
+  if (answer.length === 0 || answer.length > ANSWER_MAX) {
+    throw new Error(`QnA.answer must be 1~${ANSWER_MAX} chars after trim`);
+  }
+  return { question, answer };
+}
+
+/** 세미나 발표 한 건. 발표자는 모델이 모르면 비어 있다. */
+export interface SeminarSession {
+  readonly title: string;
+  readonly speaker?: string;
+  readonly points: ReadonlyArray<string>;
+}
+
+const SPEAKER_MAX = 50;
+
+export function seminarSession(input: {
+  title: string;
+  speaker?: string;
+  points: string[];
+}): SeminarSession {
+  const { topic: title, points } = keyTopic({ topic: input.title, points: input.points });
+  if (input.speaker === undefined) return { title, points };
+  const speaker = input.speaker.trim();
+  if (speaker.length === 0 || speaker.length > SPEAKER_MAX) {
+    throw new Error(`SeminarSession.speaker must be 1~${SPEAKER_MAX} chars after trim`);
+  }
+  return { title, speaker, points };
+}
+
+export const SUMMARY_KINDS = ['meeting', 'study', 'seminar', 'general'] as const;
+export type SummaryKind = (typeof SUMMARY_KINDS)[number];
+
+interface SummaryHeader {
   readonly title: string;
   readonly overview: string;
+}
+
+/** 회의: 의사결정·액션·핵심 토픽. kind가 생기기 전 저장된 요약도 모두 이 형식이다. */
+export interface MeetingSummary extends SummaryHeader {
+  readonly kind: 'meeting';
   readonly decisions: ReadonlyArray<string>;
   readonly actionItems: ReadonlyArray<ActionItem>;
   readonly keyTopics: ReadonlyArray<KeyTopic>;
 }
 
+/** 스터디: 개념별 학습 내용·질문과 답·과제·안내(진행 규칙 등 결정과 구분되는 운영 사항). */
+export interface StudySummary extends SummaryHeader {
+  readonly kind: 'study';
+  readonly concepts: ReadonlyArray<KeyTopic>;
+  readonly qna: ReadonlyArray<QnA>;
+  readonly assignments: ReadonlyArray<ActionItem>;
+  readonly notices: ReadonlyArray<string>;
+}
+
+export interface SeminarSummary extends SummaryHeader {
+  readonly kind: 'seminar';
+  readonly sessions: ReadonlyArray<SeminarSession>;
+  readonly qna: ReadonlyArray<QnA>;
+  readonly takeaways: ReadonlyArray<string>;
+  readonly notices: ReadonlyArray<string>;
+}
+
+/** 자동 판정에서 세 형식 어디에도 맞지 않을 때. */
+export interface GeneralSummary extends SummaryHeader {
+  readonly kind: 'general';
+  readonly keyTopics: ReadonlyArray<KeyTopic>;
+  readonly actionItems: ReadonlyArray<ActionItem>;
+}
+
+/** 회의 종료 후 LLM이 산출하는 정제된 요약. 형식은 회의 유형(또는 모델 판정)에 따라 갈린다. */
+export type ReportSummary = MeetingSummary | StudySummary | SeminarSummary | GeneralSummary;
+
 const TITLE_MAX = 200;
 const OVERVIEW_MAX = 1000;
-const DECISION_MAX = 500;
-const DECISIONS_MAX_COUNT = 50;
-const ACTION_ITEMS_MAX_COUNT = 50;
+const LINE_MAX = 500;
+const LIST_MAX_COUNT = 50;
 const KEY_TOPICS_MAX_COUNT = 20;
 
-export function reportSummary(input: {
-  title: string;
-  overview: string;
-  decisions: string[];
-  actionItems: Array<{ owner?: string; task: string; due?: string }>;
-  keyTopics: Array<{ topic: string; points: string[] }>;
-}): ReportSummary {
+function header(input: { title: string; overview: string }): SummaryHeader {
   const title = input.title.trim();
   if (title.length === 0 || title.length > TITLE_MAX) {
     throw new Error(`ReportSummary.title must be 1~${TITLE_MAX} chars after trim`);
@@ -102,25 +170,102 @@ export function reportSummary(input: {
   if (overview.length === 0 || overview.length > OVERVIEW_MAX) {
     throw new Error(`ReportSummary.overview must be 1~${OVERVIEW_MAX} chars after trim`);
   }
-  if (input.decisions.length > DECISIONS_MAX_COUNT) {
-    throw new Error(`ReportSummary.decisions must contain at most ${DECISIONS_MAX_COUNT} items`);
+  return { title, overview };
+}
+
+function list<I, O>(
+  items: I[],
+  field: string,
+  max: number,
+  make: (item: I, index: number) => O,
+): O[] {
+  if (items.length > max) {
+    throw new Error(`ReportSummary.${field} must contain at most ${max} items`);
   }
-  const decisions = input.decisions.map((d, i) => {
-    const trimmed = d.trim();
-    if (trimmed.length === 0 || trimmed.length > DECISION_MAX) {
-      throw new Error(`ReportSummary.decisions[${i}] must be 1~${DECISION_MAX} chars after trim`);
+  return items.map((item, index) => make(item, index));
+}
+
+function lines(items: string[], field: string): string[] {
+  return list(items, field, LIST_MAX_COUNT, (line, i) => {
+    const trimmed = line.trim();
+    if (trimmed.length === 0 || trimmed.length > LINE_MAX) {
+      throw new Error(`ReportSummary.${field}[${i}] must be 1~${LINE_MAX} chars after trim`);
     }
     return trimmed;
   });
-  if (input.actionItems.length > ACTION_ITEMS_MAX_COUNT) {
-    throw new Error(
-      `ReportSummary.actionItems must contain at most ${ACTION_ITEMS_MAX_COUNT} items`,
-    );
-  }
-  const actionItems = input.actionItems.map((a) => actionItem(a));
-  if (input.keyTopics.length > KEY_TOPICS_MAX_COUNT) {
-    throw new Error(`ReportSummary.keyTopics must contain at most ${KEY_TOPICS_MAX_COUNT} items`);
-  }
-  const keyTopics = input.keyTopics.map((t) => keyTopic(t));
-  return { title, overview, decisions, actionItems, keyTopics };
+}
+
+type ActionItemInput = { owner?: string; task: string; due?: string };
+type KeyTopicInput = { topic: string; points: string[] };
+type QnAInput = { question: string; answer?: string };
+
+export function reportSummary(input: {
+  title: string;
+  overview: string;
+  decisions: string[];
+  actionItems: ActionItemInput[];
+  keyTopics: KeyTopicInput[];
+}): MeetingSummary {
+  return {
+    kind: 'meeting',
+    ...header(input),
+    decisions: lines(input.decisions, 'decisions'),
+    actionItems: list(input.actionItems, 'actionItems', LIST_MAX_COUNT, actionItem),
+    keyTopics: list(input.keyTopics, 'keyTopics', KEY_TOPICS_MAX_COUNT, keyTopic),
+  };
+}
+
+export function studySummary(input: {
+  title: string;
+  overview: string;
+  concepts: KeyTopicInput[];
+  qna: QnAInput[];
+  assignments: ActionItemInput[];
+  notices: string[];
+}): StudySummary {
+  return {
+    kind: 'study',
+    ...header(input),
+    concepts: list(input.concepts, 'concepts', KEY_TOPICS_MAX_COUNT, keyTopic),
+    qna: list(input.qna, 'qna', LIST_MAX_COUNT, qna),
+    assignments: list(input.assignments, 'assignments', LIST_MAX_COUNT, actionItem),
+    notices: lines(input.notices, 'notices'),
+  };
+}
+
+export function seminarSummary(input: {
+  title: string;
+  overview: string;
+  sessions: Array<{ title: string; speaker?: string; points: string[] }>;
+  qna: QnAInput[];
+  takeaways: string[];
+  notices: string[];
+}): SeminarSummary {
+  return {
+    kind: 'seminar',
+    ...header(input),
+    sessions: list(input.sessions, 'sessions', KEY_TOPICS_MAX_COUNT, seminarSession),
+    qna: list(input.qna, 'qna', LIST_MAX_COUNT, qna),
+    takeaways: lines(input.takeaways, 'takeaways'),
+    notices: lines(input.notices, 'notices'),
+  };
+}
+
+export function generalSummary(input: {
+  title: string;
+  overview: string;
+  keyTopics: KeyTopicInput[];
+  actionItems: ActionItemInput[];
+}): GeneralSummary {
+  return {
+    kind: 'general',
+    ...header(input),
+    keyTopics: list(input.keyTopics, 'keyTopics', KEY_TOPICS_MAX_COUNT, keyTopic),
+    actionItems: list(input.actionItems, 'actionItems', LIST_MAX_COUNT, actionItem),
+  };
+}
+
+/** 저장소에서 읽은 요약에 형식을 붙인다. 검증은 생성 때 끝났으므로 다시 하지 않는다. */
+export function restoreReportSummary(stored: object): ReportSummary {
+  return ('kind' in stored ? stored : { ...stored, kind: 'meeting' }) as ReportSummary;
 }
