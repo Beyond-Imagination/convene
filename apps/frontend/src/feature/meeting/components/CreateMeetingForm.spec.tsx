@@ -23,6 +23,10 @@ const baseVm = (overrides: Partial<UseCreateMeetingViewModel> = {}): UseCreateMe
   status: 'idle',
   errorMessage: null,
   register: fakeRegister,
+  meetingTypeOptions: [
+    { value: 'general', label: '자동' },
+    { value: 'study', label: '스터디' },
+  ],
   errors: {} as FieldErrors<CreateMeetingFormValues>,
   handleSubmit: vi.fn(async () => {}),
   ...overrides,
@@ -37,6 +41,15 @@ describe('CreateMeetingForm View', () => {
   it('status="submitting" 이면 버튼이 비활성화되고 "생성 중…" 라벨을 노출한다', () => {
     render(<CreateMeetingForm {...baseVm({ status: 'submitting' })} />);
     expect(screen.getByRole('button', { name: '생성 중…' })).toBeDisabled();
+  });
+
+  it('회의 유형 선택지를 ViewModel이 준 순서대로 노출한다', () => {
+    render(<CreateMeetingForm {...baseVm()} />);
+    const select = screen.getByLabelText('회의 유형');
+    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.textContent)).toEqual([
+      '자동',
+      '스터디',
+    ]);
   });
 
   it('닉네임 input이 노출된다', () => {

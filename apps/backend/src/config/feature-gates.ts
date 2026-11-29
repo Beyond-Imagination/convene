@@ -1,4 +1,5 @@
 import { resolveAdminConfig } from './admin.config';
+import { resolveBedrockConfig, resolveSummarizerProvider } from './bedrock.config';
 import { resolveGeminiConfig } from './gemini.config';
 import { resolveNotionConfig } from './notion.config';
 
@@ -29,7 +30,10 @@ export function resolveFeatureGates(env: NodeJS.ProcessEnv = process.env): Featu
     notionPolling: notion !== null && notion.databaseIds.length > 0,
     notionButton: notion !== null && notion.signingSecret !== null,
     notionBugReport: notion !== null && notion.bugReportDatabaseId !== null,
-    summarizer: resolveGeminiConfig(env) !== null,
+    summarizer:
+      resolveSummarizerProvider(env) === 'bedrock'
+        ? resolveBedrockConfig(env) !== null
+        : resolveGeminiConfig(env) !== null,
     adminApi: resolveAdminConfig(env) !== null,
   };
 }

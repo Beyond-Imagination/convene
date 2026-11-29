@@ -1,5 +1,10 @@
 import { FinalizedReport } from '@/reports/application/report-lookup.service';
-import { reportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
+import {
+  generalSummary,
+  reportSummary,
+  seminarSummary,
+  studySummary,
+} from '@/shared-kernel/domain/value-objects/report-summary';
 
 import { toReportBlocks } from './report-blocks.mapper';
 
@@ -122,5 +127,68 @@ describe('toReportBlocks', () => {
 
     expect(typesOf(children)).toEqual(['paragraph']);
     expect(children.filter((b) => b.type === 'heading_3')).toHaveLength(0);
+  });
+
+  it('스터디는 요약·학습 내용·질문과 답·과제·안내 순서로 펼치고 미해결 질문을 표시한다', () => {
+    const { children } = toReportBlocks(
+      baseReport({
+        summary: studySummary({
+          title: '3주차',
+          overview: '격리 수준',
+          concepts: [{ topic: 'MVCC', points: ['스냅샷'] }],
+          qna: [
+            { question: '팬텀 리드는?', answer: '범위 조회 사이 삽입' },
+            { question: '락 범위는?' },
+          ],
+          assignments: [{ owner: '민수', task: '다음 장 발제' }],
+          notices: ['다음 주 목요일'],
+        }),
+      }),
+    );
+
+    const headings = children.filter((b) => b.type === 'heading_3').map(plainText);
+    expect(headings).toEqual(['요약', '학습 내용', '질문과 답', '과제', '안내']);
+    const texts = children.map(plainText);
+    expect(texts).toContain('Q. 팬텀 리드는?');
+    expect(texts).toContain('A. 범위 조회 사이 삽입');
+    expect(texts).toContain('A. (미해결)');
+    expect(typesOf(children.filter((b) => plainText(b) === '다음 장 발제 (담당: 민수)'))).toEqual([
+      'to_do',
+    ]);
+  });
+
+  it('세미나는 발표별로 제목·발표자를 굵게 적고 인사이트·안내를 붙인다', () => {
+    const { children } = toReportBlocks(
+      baseReport({
+        summary: seminarSummary({
+          title: '세미나',
+          overview: '함수형',
+          sessions: [{ title: '하스켈 입문', speaker: '지훈', points: ['순수 함수'] }],
+          qna: [],
+          takeaways: ['부작용 경계'],
+          notices: [],
+        }),
+      }),
+    );
+
+    const headings = children.filter((b) => b.type === 'heading_3').map(plainText);
+    expect(headings).toEqual(['요약', '발표별 정리', '핵심 인사이트']);
+    expect(children.map(plainText)).toContain('하스켈 입문 (지훈)');
+  });
+
+  it('일반 형식은 요약·주요 내용·후속 작업만 펼친다', () => {
+    const { children } = toReportBlocks(
+      baseReport({
+        summary: generalSummary({
+          title: '근황',
+          overview: '잡담',
+          keyTopics: [{ topic: '근황', points: ['이직'] }],
+          actionItems: [{ task: '연락하기' }],
+        }),
+      }),
+    );
+
+    const headings = children.filter((b) => b.type === 'heading_3').map(plainText);
+    expect(headings).toEqual(['요약', '주요 내용', '후속 작업']);
   });
 });

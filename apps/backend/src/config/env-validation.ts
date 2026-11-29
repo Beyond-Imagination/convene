@@ -1,4 +1,5 @@
 import { resolveAiWorkerConfig } from './ai-worker.config';
+import { resolveBedrockConfig } from './bedrock.config';
 import { resolveGeminiConfig } from './gemini.config';
 import { resolveLogLevel } from './logger.config';
 import {
@@ -14,7 +15,7 @@ import { resolveCorsOrigins, resolvePort } from './server.config';
 type Resolver = (env: NodeJS.ProcessEnv) => unknown;
 
 /**
- * 부팅 시 한 번에 돌릴 해석기 목록. 기능 게이트(노션·Gemini·admin)는 미설정이면 `null`을
+ * 부팅 시 한 번에 돌릴 해석기 목록. 기능 게이트(노션·Gemini·Bedrock·admin)는 미설정이면 `null`을
  * 돌려주고 throw 하지 않으므로, 여기 있어도 부팅을 막지 않는다 — 켜져 있는데 값 형식이
  * 틀린 경우만 잡힌다.
  */
@@ -31,6 +32,7 @@ const RESOLVERS: ReadonlyArray<Resolver> = [
   resolveWebRtcTransportOptions,
   resolveLogLevel,
   resolveGeminiConfig,
+  resolveBedrockConfig,
   resolveNotionConfig,
 ];
 

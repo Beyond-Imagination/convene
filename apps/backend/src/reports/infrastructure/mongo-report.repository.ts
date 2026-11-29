@@ -9,6 +9,7 @@ import {
   REPORT_SORT_SPECS,
   ReportListCriteria,
 } from '@/reports/domain/value-objects/report-list-query';
+import { restoreReportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
 
 import { MEETING_REPORT_COLLECTION, meetingReportSchema } from './meeting-report.schema';
 
@@ -138,7 +139,7 @@ export class MongoReportRepository implements ReportRepository {
       participants: doc.participants,
       chat: doc.chat,
       transcript: doc.transcript,
-      summary: doc.summary,
+      summary: doc.summary === null ? null : restoreReportSummary(doc.summary),
       pipeline: PipelineState.fromSnapshot({
         sttStatus: doc.pipeline.sttStatus,
         summaryStatus: doc.pipeline.summaryStatus,

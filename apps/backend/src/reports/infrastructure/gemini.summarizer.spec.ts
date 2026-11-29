@@ -1,5 +1,11 @@
 import { transcriptSegment } from '@/reports/domain/entries/transcript-segment';
+import {
+  buildClassifyPrompt,
+  CLASSIFY_GEMINI_SCHEMA,
+  summaryGeminiSchema,
+} from '@/reports/infrastructure/summary-prompt';
 import { chatEntry } from '@/shared-kernel/domain/value-objects/chat-entry';
+import { MeetingSummary } from '@/shared-kernel/domain/value-objects/report-summary';
 
 import { GeminiSummarizer, GeminiSummarizerOptions } from './gemini.summarizer';
 
@@ -52,7 +58,7 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(validSummaryJson));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    await summarizer.summarize({ transcript: [], chat: [], meta });
+    await summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -67,19 +73,22 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(validSummaryJson));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    await summarizer.summarize({
-      transcript: [
-        transcriptSegment({
-          speaker: 'alice',
-          text: 'OAuth 다음 분기 확정',
-          startMs: 0,
-          endMs: 2000,
-        }),
-        transcriptSegment({ speaker: 'bob', text: '동의합니다', startMs: 2000, endMs: 3000 }),
-      ],
-      chat: [chatEntry({ nickname: 'carol', text: '회의록 작성 부탁', sentAt: meta.startedAt })],
-      meta,
-    });
+    await summarizer.summarize(
+      {
+        transcript: [
+          transcriptSegment({
+            speaker: 'alice',
+            text: 'OAuth 다음 분기 확정',
+            startMs: 0,
+            endMs: 2000,
+          }),
+          transcriptSegment({ speaker: 'bob', text: '동의합니다', startMs: 2000, endMs: 3000 }),
+        ],
+        chat: [chatEntry({ nickname: 'carol', text: '회의록 작성 부탁', sentAt: meta.startedAt })],
+        meta,
+      },
+      'meeting',
+    );
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string) as {
@@ -108,7 +117,7 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(validSummaryJson));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    await summarizer.summarize({ transcript: [], chat: [], meta });
+    await summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting');
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string) as {
@@ -148,7 +157,10 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(validSummaryJson));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    const summary = await summarizer.summarize({ transcript: [], chat: [], meta });
+    const summary = (await summarizer.summarize(
+      { transcript: [], chat: [], meta },
+      'meeting',
+    )) as MeetingSummary;
     expect(summary.title).toBe('주간 동기화');
     expect(summary.overview).toContain('OAuth 마이그레이션');
     expect(summary.decisions).toEqual(['OAuth 2.0 마이그레이션 다음 분기로 확정']);
@@ -172,7 +184,10 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(withBlankFields));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    const summary = await summarizer.summarize({ transcript: [], chat: [], meta });
+    const summary = (await summarizer.summarize(
+      { transcript: [], chat: [], meta },
+      'meeting',
+    )) as MeetingSummary;
     expect(summary.actionItems).toEqual([
       { task: '회의록 공유' },
       { owner: 'alice', task: '마이그레이션 PoC 작성' },
@@ -183,7 +198,10 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(validSummaryJson));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    const summary = await summarizer.summarize({ transcript: [], chat: [], meta });
+    const summary = (await summarizer.summarize(
+      { transcript: [], chat: [], meta },
+      'meeting',
+    )) as MeetingSummary;
     expect(summary.title).toBe('주간 동기화');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -192,16 +210,18 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValue(new Response('bad request', { status: 400 }));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow(/400/);
+    await expect(
+      summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+    ).rejects.toThrow(/400/);
   });
 
   it('fetch 자체가 reject 하면(예: 네트워크 실패) 그 에러를 그대로 전파한다', async () => {
     const fetchMock = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow(
-      /ECONNREFUSED/,
-    );
+    await expect(
+      summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+    ).rejects.toThrow(/ECONNREFUSED/);
   });
 
   it('candidates가 비어 있으면 에러를 throw 한다', async () => {
@@ -214,14 +234,18 @@ describe('GeminiSummarizer', () => {
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
     // 구체 문구가 아니라 "빈 candidates면 실패한다"는 동작만 단언한다.
-    await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow();
+    await expect(
+      summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+    ).rejects.toThrow();
   });
 
   it('응답 text가 JSON이 아니면 에러를 throw 한다', async () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse('not a json'));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow();
+    await expect(
+      summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+    ).rejects.toThrow();
   });
 
   it('JSON은 valid 지만 ReportSummary VO 검증 실패면 에러를 그대로 전파한다(title 비어있음)', async () => {
@@ -235,7 +259,9 @@ describe('GeminiSummarizer', () => {
     const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(invalid));
     const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-    await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow(/title/);
+    await expect(
+      summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+    ).rejects.toThrow(/title/);
   });
 
   /** 다시 호출하면 결과가 달라질 수 있는 실패만 재시도한다. */
@@ -247,7 +273,10 @@ describe('GeminiSummarizer', () => {
         .mockResolvedValueOnce(okResponse(validSummaryJson));
       const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-      const summary = await summarizer.summarize({ transcript: [], chat: [], meta });
+      const summary = (await summarizer.summarize(
+        { transcript: [], chat: [], meta },
+        'meeting',
+      )) as MeetingSummary;
       expect(summary.title).toBe('주간 동기화');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
@@ -259,7 +288,7 @@ describe('GeminiSummarizer', () => {
         .mockResolvedValueOnce(okResponse(validSummaryJson));
       const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-      await summarizer.summarize({ transcript: [], chat: [], meta });
+      await summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
@@ -270,7 +299,7 @@ describe('GeminiSummarizer', () => {
         .mockResolvedValueOnce(okResponse(validSummaryJson));
       const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-      await summarizer.summarize({ transcript: [], chat: [], meta });
+      await summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
@@ -278,7 +307,9 @@ describe('GeminiSummarizer', () => {
       const fetchMock = jest.fn().mockResolvedValue(new Response('forbidden', { status: 403 }));
       const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-      await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow();
+      await expect(
+        summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+      ).rejects.toThrow();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -286,7 +317,9 @@ describe('GeminiSummarizer', () => {
       const fetchMock = jest.fn().mockResolvedValue(okResponse('not a json'));
       const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-      await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow();
+      await expect(
+        summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+      ).rejects.toThrow();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -294,7 +327,9 @@ describe('GeminiSummarizer', () => {
       const fetchMock = jest.fn().mockResolvedValue(new Response('unavailable', { status: 503 }));
       const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
 
-      await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow(/503/);
+      await expect(
+        summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+      ).rejects.toThrow(/503/);
       expect(fetchMock).toHaveBeenCalledTimes(options.maxAttempts);
     });
 
@@ -305,7 +340,9 @@ describe('GeminiSummarizer', () => {
         fetchMock as unknown as typeof fetch,
       );
 
-      await expect(summarizer.summarize({ transcript: [], chat: [], meta })).rejects.toThrow();
+      await expect(
+        summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting'),
+      ).rejects.toThrow();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -320,9 +357,44 @@ describe('GeminiSummarizer', () => {
       );
 
       const startedAt = Date.now();
-      await summarizer.summarize({ transcript: [], chat: [], meta });
+      await summarizer.summarize({ transcript: [], chat: [], meta }, 'meeting');
       // jitter가 걸리므로 정확한 값이 아니라 하한(상한의 절반)만 단언한다.
       expect(Date.now() - startedAt).toBeGreaterThanOrEqual(25);
     });
+  });
+
+  it('스터디 형식이면 스터디 스키마로 요청하고 스터디 요약을 돌려준다', async () => {
+    const study = JSON.stringify({
+      title: '3주차',
+      overview: '격리 수준을 읽었다.',
+      concepts: [{ topic: 'MVCC', points: ['스냅샷'] }],
+      qna: [{ question: '팬텀 리드는?', answer: '' }],
+      assignments: [],
+      notices: [],
+    });
+    const fetchMock = jest.fn().mockResolvedValueOnce(okResponse(study));
+    const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
+
+    const summary = await summarizer.summarize({ transcript: [], chat: [], meta }, 'study');
+
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body.generationConfig.responseSchema).toEqual(summaryGeminiSchema('study'));
+    expect(summary).toEqual(
+      expect.objectContaining({ kind: 'study', qna: [{ question: '팬텀 리드는?' }] }),
+    );
+  });
+
+  it('형식 판정은 판정 스키마로 요청하고 모델이 고른 형식을 돌려준다', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(okResponse(JSON.stringify({ kind: 'general' })));
+    const summarizer = new GeminiSummarizer(options, fetchMock as unknown as typeof fetch);
+    const input = { transcript: [], chat: [], meta };
+
+    await expect(summarizer.classify(input)).resolves.toBe('general');
+
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body.generationConfig.responseSchema).toEqual(CLASSIFY_GEMINI_SCHEMA);
+    expect(body.contents[0].parts[0].text).toBe(buildClassifyPrompt(input));
   });
 });

@@ -51,4 +51,17 @@ describe('resolveFeatureGates', () => {
     expect(resolveFeatureGates({ GEMINI_API_KEY: 'k' }).summarizer).toBe(true);
     expect(resolveFeatureGates({ ADMIN_API_TOKEN: 't' }).adminApi).toBe(true);
   });
+
+  it('제공자가 bedrock이면 Gemini 키와 무관하게 Bedrock 설정으로 요약 여부를 가른다', () => {
+    const bedrock = {
+      SUMMARIZER_PROVIDER: 'bedrock',
+      AWS_REGION: 'ap-northeast-2',
+      BEDROCK_MODEL: 'anthropic.claude-haiku-5-5',
+      AWS_BEARER_TOKEN_BEDROCK: 'token',
+    };
+    expect(resolveFeatureGates(bedrock).summarizer).toBe(true);
+    expect(() =>
+      resolveFeatureGates({ SUMMARIZER_PROVIDER: 'bedrock', GEMINI_API_KEY: 'k' }),
+    ).toThrow();
+  });
 });

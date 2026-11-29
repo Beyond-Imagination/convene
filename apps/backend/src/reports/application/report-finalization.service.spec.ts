@@ -13,8 +13,16 @@ import {
   reportListCriteria,
 } from '@/reports/domain/value-objects/report-list-query';
 import { chatEntry } from '@/shared-kernel/domain/value-objects/chat-entry';
-import { externalReference, NO_EXTERNAL_REFERENCE } from '@/shared-kernel/domain/value-objects/external-reference';
-import { ReportSummary, reportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
+import {
+  externalReference,
+  NO_EXTERNAL_REFERENCE,
+} from '@/shared-kernel/domain/value-objects/external-reference';
+import { MeetingType } from '@/shared-kernel/domain/value-objects/meeting-type';
+import {
+  ReportSummary,
+  reportSummary,
+  SummaryKind,
+} from '@/shared-kernel/domain/value-objects/report-summary';
 import { NestEventBusDomainEventPublisher } from '@/shared-kernel/infrastructure/nest-event-bus.publisher';
 import { noopLogger } from '@/shared-kernel/testing/noop-logger';
 
@@ -35,11 +43,15 @@ const makeEventPublisher = () => {
       publish: async (name: string, payload: unknown): Promise<void> => {
         events.push({ name, payload });
       },
-    } satisfies Pick<NestEventBusDomainEventPublisher, 'publish'> as NestEventBusDomainEventPublisher,
+    } satisfies Pick<
+      NestEventBusDomainEventPublisher,
+      'publish'
+    > as NestEventBusDomainEventPublisher,
   };
 };
 
 const noopSummarizer = () => ({
+  classify: jest.fn(),
   summarize: jest.fn(),
 });
 
@@ -172,13 +184,13 @@ describe('ReportFinalizationService.completeTranscription', () => {
     keyTopics: [{ topic: '백엔드 설계', points: ['DDD', 'CQRS'] }],
   });
 
-  const makeDraft = () =>
+  const makeDraft = (meetingType: MeetingType = 'general') =>
     MeetingReport.fromEndedMeeting({
       id: reportId,
       meetingId: 'mtg_x',
       code: 'code-x',
       source: 'web',
-      meetingType: 'general',
+      meetingType,
       externalReference: NO_EXTERNAL_REFERENCE,
       startedAt,
       endedAt,
@@ -187,15 +199,25 @@ describe('ReportFinalizationService.completeTranscription', () => {
     });
 
   const makeService = (
-    opts: { summarizerResult?: ReportSummary; summarizerError?: Error } = {},
+    opts: {
+      summarizerResult?: ReportSummary;
+      summarizerError?: Error;
+      meetingType?: MeetingType;
+      classified?: SummaryKind;
+      classifyError?: Error;
+    } = {},
   ) => {
     const store = new Map<string, MeetingReport>();
-    const draft = makeDraft();
+    const draft = makeDraft(opts.meetingType);
     store.set(reportId, draft);
     const saves: string[] = [];
     const { events, publisher } = makeEventPublisher();
 
     const summarizer = {
+      classify: jest.fn(async () => {
+        if (opts.classifyError) throw opts.classifyError;
+        return opts.classified ?? 'meeting';
+      }),
       summarize: jest.fn(async () => {
         if (opts.summarizerError) throw opts.summarizerError;
         return opts.summarizerResult ?? summaryResult;
@@ -238,16 +260,40 @@ describe('ReportFinalizationService.completeTranscription', () => {
     const { service, summarizer } = makeService();
     await service.completeTranscription({ reportId, transcript });
     expect(summarizer.summarize).toHaveBeenCalledTimes(1);
-    expect(summarizer.summarize).toHaveBeenCalledWith({
-      transcript,
-      chat,
-      meta: {
-        meetingId: 'mtg_x',
-        code: 'code-x',
-        startedAt,
-        endedAt,
+    expect(summarizer.summarize).toHaveBeenCalledWith(
+      {
+        transcript,
+        chat,
+        meta: {
+          meetingId: 'mtg_x',
+          code: 'code-x',
+          startedAt,
+          endedAt,
+        },
       },
-    });
+      'meeting',
+    );
+  });
+
+  it('유형이 스터디면 형식 판정 없이 스터디 형식으로 요약한다', async () => {
+    const { service, summarizer } = makeService({ meetingType: 'study' });
+    await service.completeTranscription({ reportId, transcript });
+    expect(summarizer.classify).not.toHaveBeenCalled();
+    expect(summarizer.summarize).toHaveBeenCalledWith(expect.anything(), 'study');
+  });
+
+  it('유형이 자동이면 모델이 판정한 형식으로 요약한다', async () => {
+    const { service, summarizer } = makeService({ classified: 'seminar' });
+    await service.completeTranscription({ reportId, transcript });
+    expect(summarizer.classify).toHaveBeenCalledTimes(1);
+    expect(summarizer.summarize).toHaveBeenCalledWith(expect.anything(), 'seminar');
+  });
+
+  it('형식 판정이 실패하면 일반 형식으로 요약을 이어 간다', async () => {
+    const { service, store, summarizer } = makeService({ classifyError: new Error('LLM 503') });
+    await service.completeTranscription({ reportId, transcript });
+    expect(summarizer.summarize).toHaveBeenCalledWith(expect.anything(), 'general');
+    expect(store.get(reportId)!.pipeline.summaryStatus).toBe('done');
   });
 
   it('성공 시 summary가 Aggregate에 적용되고 summaryStatus가 done이 된다', async () => {
@@ -333,6 +379,7 @@ describe('ReportFinalizationService.resummarize', () => {
     const saves: string[] = [];
     const { events, publisher } = makeEventPublisher();
     const summarizer = {
+      classify: jest.fn(async (): Promise<SummaryKind> => 'meeting'),
       summarize: jest.fn(async () => {
         if (opts.summarizerError) throw opts.summarizerError;
         return opts.summarizerResult ?? newSummary;
@@ -391,11 +438,14 @@ describe('ReportFinalizationService.resummarize', () => {
   it('저장된 transcript+chat+meta를 Summarizer에 그대로 전달한다', async () => {
     const { service, summarizer } = makeService(makeReport('done'));
     await service.resummarize(reportId);
-    expect(summarizer.summarize).toHaveBeenCalledWith({
-      transcript,
-      chat,
-      meta: { meetingId: 'mtg_x', code: 'code-x', startedAt, endedAt },
-    });
+    expect(summarizer.summarize).toHaveBeenCalledWith(
+      {
+        transcript,
+        chat,
+        meta: { meetingId: 'mtg_x', code: 'code-x', startedAt, endedAt },
+      },
+      'meeting',
+    );
   });
 
   it('성공 시 기존 summary를 새 결과로 교체하고 summaryStatus=done 유지', async () => {

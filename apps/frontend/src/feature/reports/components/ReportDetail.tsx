@@ -1,6 +1,12 @@
 'use client';
 
-import type { ReportDetailResponse, ReportSummaryWire } from '@convene/shared-interfaces';
+import type {
+  ReportActionItemWire,
+  ReportDetailResponse,
+  ReportKeyTopicWire,
+  ReportQnAWire,
+  ReportSummaryWire,
+} from '@convene/shared-interfaces';
 import type { ReactNode } from 'react';
 
 import type { UseReportDetailViewModel } from '@/feature/reports/hooks/useReportDetailViewModel';
@@ -48,63 +54,139 @@ function SummarySection({ summary }: { readonly summary: ReportSummaryWire }) {
         </p>
       </div>
 
-      {summary.decisions.length > 0 && (
-        <Section title="결정 사항">
-          <ul className="text-text text-body flex flex-col gap-3 leading-relaxed">
-            {summary.decisions.map((d, i) => (
-              <li
-                key={i}
-                className="flex gap-4"
-              >
-                <span className="text-accent-on shrink-0 pt-0.5 font-mono text-sm font-semibold">
-                  {String(i + 1).padStart(2, '0')}
-                </span>
-                <span>{d}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {summary.actionItems.length > 0 && (
-        <Section title="액션 아이템">
-          <ul className="text-text text-body flex flex-col gap-3">
-            {summary.actionItems.map((a, i) => (
-              <li
-                key={i}
-                className="flex flex-wrap items-baseline gap-x-4 gap-y-1"
-              >
-                {a.owner !== undefined && (
-                  <strong className="min-w-[52px] font-bold">{a.owner}</strong>
-                )}
-                <span className="flex-1">{a.task}</span>
-                {a.due !== undefined && (
-                  <span className="text-muted font-mono text-sm">({a.due})</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {summary.keyTopics.length > 0 && (
-        <Section title="핵심 토픽">
-          <ul className="flex flex-col gap-6">
-            {summary.keyTopics.map((t, i) => (
-              <li key={i}>
-                <strong className="text-text block font-bold tracking-[-0.018em]">{t.topic}</strong>
-                <ul className="border-border text-text/80 text-body mt-3 flex flex-col gap-2 border-l pl-4 leading-[1.8]">
-                  {t.points.map((p, j) => (
-                    <li key={j}>{p}</li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </Section>
+      {sectionsOf(summary).map(
+        ([title, items, body]) =>
+          items > 0 && (
+            <Section
+              key={title}
+              title={title}
+            >
+              {body}
+            </Section>
+          ),
       )}
     </div>
   );
+}
+
+function NumberedList({ items }: { readonly items: ReadonlyArray<string> }) {
+  return (
+    <ul className="text-text text-body flex flex-col gap-3 leading-relaxed">
+      {items.map((d, i) => (
+        <li
+          key={i}
+          className="flex gap-4"
+        >
+          <span className="text-accent-on shrink-0 pt-0.5 font-mono text-sm font-semibold">
+            {String(i + 1).padStart(2, '0')}
+          </span>
+          <span>{d}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ActionList({ items }: { readonly items: ReadonlyArray<ReportActionItemWire> }) {
+  return (
+    <ul className="text-text text-body flex flex-col gap-3">
+      {items.map((a, i) => (
+        <li
+          key={i}
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1"
+        >
+          {a.owner !== undefined && <strong className="min-w-[52px] font-bold">{a.owner}</strong>}
+          <span className="flex-1">{a.task}</span>
+          {a.due !== undefined && <span className="text-muted font-mono text-sm">({a.due})</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PointGroups({
+  items,
+}: {
+  readonly items: ReadonlyArray<{ heading: string; sub?: string; points: ReadonlyArray<string> }>;
+}) {
+  return (
+    <ul className="flex flex-col gap-6">
+      {items.map((t, i) => (
+        <li key={i}>
+          <strong className="text-text block font-bold tracking-[-0.018em]">
+            {t.heading}
+            {t.sub !== undefined && <span className="text-muted ml-2 font-medium">{t.sub}</span>}
+          </strong>
+          <ul className="border-border text-text/80 text-body mt-3 flex flex-col gap-2 border-l pl-4 leading-[1.8]">
+            {t.points.map((p, j) => (
+              <li key={j}>{p}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function QnAList({ items }: { readonly items: ReadonlyArray<ReportQnAWire> }) {
+  return (
+    <ul className="text-body flex flex-col gap-5">
+      {items.map((q, i) => (
+        <li key={i}>
+          <strong className="text-text block font-bold">{q.question}</strong>
+          {q.answer === undefined ? (
+            <span className="text-muted mt-2 block font-mono text-sm">미해결</span>
+          ) : (
+            <p className="text-text/80 mt-2 leading-[1.8]">{q.answer}</p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const topics = (items: ReadonlyArray<ReportKeyTopicWire>) =>
+  items.map((t) => ({ heading: t.topic, points: t.points }));
+
+/** 형식별 섹션: [제목, 항목 수(0이면 섹션째 숨김), 본문]. */
+function sectionsOf(summary: ReportSummaryWire): Array<[string, number, ReactNode]> {
+  switch (summary.kind) {
+    case 'meeting':
+      return [
+        ['결정 사항', summary.decisions.length, <NumberedList items={summary.decisions} />],
+        ['액션 아이템', summary.actionItems.length, <ActionList items={summary.actionItems} />],
+        ['핵심 토픽', summary.keyTopics.length, <PointGroups items={topics(summary.keyTopics)} />],
+      ];
+    case 'study':
+      return [
+        ['학습 내용', summary.concepts.length, <PointGroups items={topics(summary.concepts)} />],
+        ['질문과 답', summary.qna.length, <QnAList items={summary.qna} />],
+        ['과제', summary.assignments.length, <ActionList items={summary.assignments} />],
+        ['안내', summary.notices.length, <NumberedList items={summary.notices} />],
+      ];
+    case 'seminar':
+      return [
+        [
+          '발표별 정리',
+          summary.sessions.length,
+          <PointGroups
+            items={summary.sessions.map((s) => ({
+              heading: s.title,
+              sub: s.speaker,
+              points: s.points,
+            }))}
+          />,
+        ],
+        ['질문과 답', summary.qna.length, <QnAList items={summary.qna} />],
+        ['핵심 인사이트', summary.takeaways.length, <NumberedList items={summary.takeaways} />],
+        ['안내', summary.notices.length, <NumberedList items={summary.notices} />],
+      ];
+    case 'general':
+      return [
+        ['주요 내용', summary.keyTopics.length, <PointGroups items={topics(summary.keyTopics)} />],
+        ['후속 작업', summary.actionItems.length, <ActionList items={summary.actionItems} />],
+      ];
+  }
 }
 
 function Body({ report }: { readonly report: ReportDetailResponse }) {

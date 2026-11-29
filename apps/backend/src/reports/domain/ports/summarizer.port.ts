@@ -1,6 +1,6 @@
 import { TranscriptSegment } from '@/reports/domain/entries/transcript-segment';
 import { ChatEntry } from '@/shared-kernel/domain/value-objects/chat-entry';
-import { ReportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
+import { ReportSummary, SummaryKind } from '@/shared-kernel/domain/value-objects/report-summary';
 
 export const SUMMARIZER = Symbol('SUMMARIZER');
 
@@ -8,7 +8,9 @@ export const SUMMARIZER = Symbol('SUMMARIZER');
  * LLM 기반 회의록 요약 어댑터의 도메인 포트.
  */
 export interface SummarizerPort {
-  summarize(input: SummarizerInput): Promise<ReportSummary>;
+  /** 유형이 자동인 회의의 요약 형식을 가른다. */
+  classify(input: SummarizerInput): Promise<SummaryKind>;
+  summarize(input: SummarizerInput, kind: SummaryKind): Promise<ReportSummary>;
 }
 
 /**
