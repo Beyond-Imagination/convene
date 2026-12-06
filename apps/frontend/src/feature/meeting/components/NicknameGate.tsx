@@ -24,7 +24,7 @@ export function NicknameGate({
 }: NicknameGateProps) {
   const submitting = status === 'submitting';
   return (
-    <div className="bg-bg text-text relative flex h-screen items-center justify-center overflow-hidden">
+    <div className="bg-bg text-text relative flex h-dvh items-center justify-center overflow-hidden">
       {/* 배경: 회의 화면 톤의 헤더 + 빈 영역 */}
       <div
         className="absolute inset-0 flex flex-col"

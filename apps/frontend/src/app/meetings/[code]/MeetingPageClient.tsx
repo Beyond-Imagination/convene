@@ -156,7 +156,7 @@ function MeetingSession({ code }: { readonly code: string }) {
   }
 
   return (
-    <div className="bg-bg text-text flex h-screen overflow-hidden">
+    <div className="bg-bg text-text flex h-dvh overflow-hidden">
       <MeetingScreen
         {...meetingVm}
         remoteParticipants={orderedParticipants}
@@ -175,7 +175,8 @@ function MeetingSession({ code }: { readonly code: string }) {
         tileSize={layout.tileSize}
         tileGap={layout.tileGap}
         shareView={layout.shareView}
-        isSwipeable={layout.variant === 'mobile'}
+        isSwipeable={layout.isSwipeable}
+        hasPageButtons={layout.hasPageButtons}
         isStripOpen={layout.isStripOpen}
         onToggleStrip={layout.toggleStrip}
         page={layout.page}

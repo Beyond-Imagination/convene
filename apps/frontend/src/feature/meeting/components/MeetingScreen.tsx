@@ -134,6 +134,7 @@ export interface MeetingScreenProps extends UseMeetingViewModel {
   readonly tileGap?: number;
   readonly shareView?: ShareView;
   readonly isSwipeable?: boolean;
+  readonly hasPageButtons?: boolean;
   readonly isStripOpen?: boolean;
   readonly onToggleStrip?: () => void;
   /** 비디오 페이지네이션. 주어지지 않으면 전체 타일을 한 번에 표시한다. */
@@ -178,6 +179,7 @@ export function MeetingScreen({
   tileGap,
   shareView,
   isSwipeable,
+  hasPageButtons,
   isStripOpen,
   onToggleStrip,
   page,
@@ -326,6 +328,7 @@ export function MeetingScreen({
         tileGap={tileGap}
         shareView={shareView}
         isSwipeable={isSwipeable}
+        hasPageButtons={hasPageButtons}
         isStripOpen={isStripOpen}
         onToggleStrip={onToggleStrip}
         page={page}

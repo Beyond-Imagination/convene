@@ -392,6 +392,8 @@ export interface VideoStageProps {
   readonly shareView?: ShareView;
   /** 좌우 스와이프로 페이지를 넘긴다(모바일). */
   readonly isSwipeable?: boolean;
+  /** ‹ › 버튼. 꺼도 페이지 표시(번호·점)는 남는다. */
+  readonly hasPageButtons?: boolean;
   /** 화면 공유 중 하단 참가자 줄 노출. */
   readonly isStripOpen?: boolean;
   readonly onToggleStrip?: () => void;
@@ -422,6 +424,7 @@ export function VideoStage({
   tileGap,
   shareView = 'strip',
   isSwipeable = false,
+  hasPageButtons = true,
   isStripOpen = true,
   onToggleStrip,
   page,
@@ -491,7 +494,7 @@ export function VideoStage({
   return (
     /* 중앙 비디오 영역 — 스크롤 차단(overflow-hidden) */
     <div
-      className={`px-gutter-sm py-gutter-sm relative flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden md:gap-[18px] ${isSwipeable ? 'touch-pan-y' : ''}`}
+      className={`px-gutter-sm py-gutter-sm relative flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden md:gap-[18px] ${isSwipeable ? 'touch-pan-y touch-pinch-zoom' : ''}`}
       onPointerDown={isSwipeable ? swipe.onPointerDown : undefined}
       onPointerUp={isSwipeable ? swipe.onPointerUp : undefined}
     >
@@ -529,7 +532,7 @@ export function VideoStage({
         }
         style={{ gap: tileGap }}
       >
-        {hasPager && (
+        {hasPager && hasPageButtons && (
           <button
             type="button"
             onClick={onPrevPage}
@@ -561,7 +564,7 @@ export function VideoStage({
             </div>
           ))}
         </div>
-        {hasPager && (
+        {hasPager && hasPageButtons && (
           <button
             type="button"
             onClick={onNextPage}
