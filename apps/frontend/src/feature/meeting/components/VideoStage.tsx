@@ -491,7 +491,7 @@ export function VideoStage({
   return (
     /* 중앙 비디오 영역 — 스크롤 차단(overflow-hidden) */
     <div
-      className={`px-gutter-sm py-gutter-sm relative flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden md:gap-[18px] ${isSwipeable ? 'touch-pan-y' : ''}`}
+      className={`px-gutter-sm py-gutter-sm relative flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden md:gap-[18px] ${isSwipeable ? 'touch-pan-y touch-pinch-zoom' : ''}`}
       onPointerDown={isSwipeable ? swipe.onPointerDown : undefined}
       onPointerUp={isSwipeable ? swipe.onPointerUp : undefined}
     >

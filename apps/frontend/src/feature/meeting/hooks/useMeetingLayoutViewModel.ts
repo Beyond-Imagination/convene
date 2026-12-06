@@ -176,6 +176,7 @@ export function useMeetingLayoutViewModel(
   const [isBugReportOpen, setBugReportOpen] = useState(false);
   const [area, setArea] = useState<TileSize | null>(null);
   const [isScreenFocused, setScreenFocused] = useState(true);
+  const [isPinchZoomed, setPinchZoomed] = useState(false);
   const observerRef = useRef<ResizeObserver | null>(null);
 
   // 뷰포트 너비 변화에 따라 배치를 갱신한다(정적 export 안전 — effect 안에서만 window 접근).
@@ -185,6 +186,15 @@ export function useMeetingLayoutViewModel(
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
+  }, []);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (viewport == null) return;
+    const update = (): void => setPinchZoomed(viewport.scale > 1);
+    update();
+    viewport.addEventListener('resize', update);
+    return () => viewport.removeEventListener('resize', update);
   }, []);
 
   // 새 공유가 시작되면 공유 화면부터 보여 준다.
@@ -281,7 +291,7 @@ export function useMeetingLayoutViewModel(
     isStripOpen,
     toggleStrip,
     shareView,
-    isSwipeable: false,
+    isSwipeable: variant === 'mobile' && !isPinchZoomed,
     page: safePage,
     pageCount,
     pageSize,

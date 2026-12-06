@@ -175,7 +175,7 @@ function MeetingSession({ code }: { readonly code: string }) {
         tileSize={layout.tileSize}
         tileGap={layout.tileGap}
         shareView={layout.shareView}
-        isSwipeable={layout.variant === 'mobile'}
+        isSwipeable={layout.isSwipeable}
         isStripOpen={layout.isStripOpen}
         onToggleStrip={layout.toggleStrip}
         page={layout.page}
