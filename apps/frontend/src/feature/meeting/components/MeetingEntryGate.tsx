@@ -55,7 +55,7 @@ export function MeetingEntryGate({ code, state, message = null }: MeetingEntryGa
     <div
       data-testid="meeting-entry-gate"
       data-entry-state={state}
-      className="bg-bg text-text relative flex h-screen items-center justify-center overflow-hidden"
+      className="bg-bg text-text relative flex h-dvh items-center justify-center overflow-hidden"
     >
       <div
         className="absolute inset-0 flex flex-col"

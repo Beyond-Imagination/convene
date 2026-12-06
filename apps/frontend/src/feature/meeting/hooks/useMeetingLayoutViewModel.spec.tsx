@@ -322,6 +322,31 @@ describe('useMeetingLayoutViewModel - 모바일', () => {
     rerender({ sharing: true });
     expect(result.current.shareView).toBe('screen');
   });
+
+  it('모바일은 버튼 없이 스와이프로 넘기고, 데스크톱은 버튼으로 넘긴다', () => {
+    const { result } = renderHook(() => useMeetingLayoutViewModel(4));
+    expect(result.current.isSwipeable).toBe(true);
+    expect(result.current.hasPageButtons).toBe(false);
+    setWidth(1280);
+    act(() => window.dispatchEvent(new Event('resize')));
+    expect(result.current.isSwipeable).toBe(false);
+    expect(result.current.hasPageButtons).toBe(true);
+  });
+
+  it('핀치로 확대한 동안에는 스와이프를 꺼서 확대한 화면을 옆으로 옮길 수 있게 한다', () => {
+    const viewport = Object.assign(new EventTarget(), { scale: 1 });
+    vi.stubGlobal('visualViewport', viewport);
+    const { result } = renderHook(() => useMeetingLayoutViewModel(4));
+    expect(result.current.isSwipeable).toBe(true);
+
+    viewport.scale = 2;
+    act(() => viewport.dispatchEvent(new Event('resize')));
+    expect(result.current.isSwipeable).toBe(false);
+
+    viewport.scale = 1;
+    act(() => viewport.dispatchEvent(new Event('resize')));
+    expect(result.current.isSwipeable).toBe(true);
+  });
 });
 
 describe('useHorizontalSwipe', () => {

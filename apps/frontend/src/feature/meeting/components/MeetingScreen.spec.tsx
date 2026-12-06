@@ -474,6 +474,29 @@ describe('MeetingScreen 화면 공유 보기 옵션·전체화면', () => {
     Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
   });
 
+  it('페이지가 여럿이면 ‹ › 버튼을 띄우고, hasPageButtons=false(모바일)면 띄우지 않는다', () => {
+    const pagerProps = { pageCount: 3, page: 1, pageSize: 4, canPrev: true, canNext: true };
+    const { rerender } = render(
+      <MeetingScreen
+        {...baseVm()}
+        mediasoup={baseMediasoup()}
+        {...pagerProps}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '다음 페이지' })).toBeInTheDocument();
+
+    rerender(
+      <MeetingScreen
+        {...baseVm()}
+        mediasoup={baseMediasoup()}
+        {...pagerProps}
+        hasPageButtons={false}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '다음 페이지' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '이전 페이지' })).not.toBeInTheDocument();
+  });
+
   it('공유가 없으면 보기 옵션·전체화면 컨트롤이 없다', () => {
     setFullscreenSupport(true);
     renderScreen();
