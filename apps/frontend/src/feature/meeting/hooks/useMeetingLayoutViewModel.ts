@@ -135,6 +135,8 @@ interface UseMeetingLayoutViewModel {
   readonly isStripOpen: boolean;
   readonly toggleStrip: () => void;
   readonly shareView: ShareView;
+  /** 좌우 스와이프로 페이지를 넘기는지(모바일). 핀치 확대 중엔 화면 이동에 양보한다. */
+  readonly isSwipeable: boolean;
   /** 현재 비디오 페이지(0-based). */
   readonly page: number;
   /** 전체 페이지 수(최소 1). */
@@ -279,6 +281,7 @@ export function useMeetingLayoutViewModel(
     isStripOpen,
     toggleStrip,
     shareView,
+    isSwipeable: false,
     page: safePage,
     pageCount,
     pageSize,
