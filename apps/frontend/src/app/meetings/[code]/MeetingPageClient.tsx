@@ -156,7 +156,7 @@ function MeetingSession({ code }: { readonly code: string }) {
   }
 
   return (
-    <div className="bg-bg text-text flex h-screen overflow-hidden">
+    <div className="bg-bg text-text flex h-dvh overflow-hidden">
       <MeetingScreen
         {...meetingVm}
         remoteParticipants={orderedParticipants}
