@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { UseChatViewModel } from '@/feature/meeting/hooks/useChatViewModel';
 
@@ -15,6 +15,38 @@ const baseVm = (overrides: Partial<UseChatViewModel> = {}): UseChatViewModel => 
 });
 
 describe('ChatPanel View', () => {
+  it('내 메시지와 상대 메시지의 URL을 새 탭 링크로 표시한다', () => {
+    render(
+      <ChatPanel
+        {...baseVm({
+          messages: [
+            {
+              nickname: '준',
+              text: '자료 https://example.com/mine',
+              sentAt: '2026-01-01T00:01:00.000Z',
+            },
+            {
+              nickname: '아',
+              text: '참고 http://example.com/theirs',
+              sentAt: '2026-01-01T00:01:05.000Z',
+            },
+          ],
+        })}
+        myNickname="준"
+      />,
+    );
+
+    const items = screen.getAllByTestId('chat-message');
+    expect(items[0]).toHaveAttribute('data-mine', 'true');
+    expect(items[1]).toHaveAttribute('data-mine', 'false');
+    expect(within(items[0]).getByRole('link')).toHaveAttribute('href', 'https://example.com/mine');
+    expect(within(items[1]).getByRole('link')).toHaveAttribute('href', 'http://example.com/theirs');
+    for (const link of screen.getAllByRole('link')) {
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+  });
+
   it('메시지 목록을 닉네임+텍스트로 렌더한다', () => {
     render(
       <ChatPanel

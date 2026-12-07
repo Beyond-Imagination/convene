@@ -2,6 +2,7 @@
 
 import type { FormEvent, Ref } from 'react';
 
+import { ChatMessageText } from '@/feature/meeting/components/ChatMessageText';
 import { CloseIcon } from '@/feature/meeting/components/icons';
 import type { UseChatViewModel } from '@/feature/meeting/hooks/useChatViewModel';
 
@@ -90,7 +91,7 @@ export function ChatPanel({
                       : 'bg-surface text-text rounded-[16px_16px_16px_5px]'
                   }`}
                 >
-                  {m.text}
+                  <ChatMessageText text={m.text} />
                 </span>
               </li>
             );
