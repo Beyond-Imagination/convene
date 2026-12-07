@@ -56,13 +56,61 @@ export interface ReportKeyTopicWire {
   points: string[];
 }
 
-export interface ReportSummaryWire {
+/** 요약 형식. 회의 유형으로 정해지고, 유형이 자동이면 모델이 고른다. */
+export const SUMMARY_KINDS = ['meeting', 'study', 'seminar', 'general'] as const;
+export type SummaryKind = (typeof SUMMARY_KINDS)[number];
+
+/** 답이 없으면 미해결 질문이다. */
+export interface ReportQnAWire {
+  question: string;
+  answer?: string;
+}
+
+export interface ReportSeminarSessionWire {
+  title: string;
+  speaker?: string;
+  points: string[];
+}
+
+interface ReportSummaryHeaderWire {
   title: string;
   overview: string;
+}
+
+export interface MeetingSummaryWire extends ReportSummaryHeaderWire {
+  kind: 'meeting';
   decisions: string[];
   actionItems: ReportActionItemWire[];
   keyTopics: ReportKeyTopicWire[];
 }
+
+export interface StudySummaryWire extends ReportSummaryHeaderWire {
+  kind: 'study';
+  concepts: ReportKeyTopicWire[];
+  qna: ReportQnAWire[];
+  assignments: ReportActionItemWire[];
+  notices: string[];
+}
+
+export interface SeminarSummaryWire extends ReportSummaryHeaderWire {
+  kind: 'seminar';
+  sessions: ReportSeminarSessionWire[];
+  qna: ReportQnAWire[];
+  takeaways: string[];
+  notices: string[];
+}
+
+export interface GeneralSummaryWire extends ReportSummaryHeaderWire {
+  kind: 'general';
+  keyTopics: ReportKeyTopicWire[];
+  actionItems: ReportActionItemWire[];
+}
+
+export type ReportSummaryWire =
+  | MeetingSummaryWire
+  | StudySummaryWire
+  | SeminarSummaryWire
+  | GeneralSummaryWire;
 
 export interface ReportNotionPushWire {
   pageId: string;

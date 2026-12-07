@@ -47,6 +47,19 @@ function makeForm(vm: ReturnType<typeof useCreateMeetingViewModel>) {
         data-testid="title-input"
         {...vm.register('title')}
       />
+      <select
+        data-testid="type-select"
+        {...vm.register('meetingType')}
+      >
+        {vm.meetingTypeOptions.map((o) => (
+          <option
+            key={o.value}
+            value={o.value}
+          >
+            {o.label}
+          </option>
+        ))}
+      </select>
       <button type="submit">submit</button>
     </form>,
   );
@@ -89,7 +102,11 @@ describe('useCreateMeetingViewModel', () => {
       fireEvent.click(getByRole('button', { name: 'submit' }));
     });
     await waitFor(() => expect(createMeetingMock).toHaveBeenCalled());
-    expect(createMeetingMock).toHaveBeenCalledWith({ source: 'web', title: undefined });
+    expect(createMeetingMock).toHaveBeenCalledWith({
+      source: 'web',
+      title: undefined,
+      meetingType: 'general',
+    });
   });
 
   it('제목을 입력하면 createMeeting에 title로 전달된다(앞뒤 공백 trim)', async () => {
@@ -107,7 +124,41 @@ describe('useCreateMeetingViewModel', () => {
       fireEvent.click(getByRole('button', { name: 'submit' }));
     });
     await waitFor(() => expect(createMeetingMock).toHaveBeenCalled());
-    expect(createMeetingMock).toHaveBeenCalledWith({ source: 'web', title: '주간 회의' });
+    expect(createMeetingMock).toHaveBeenCalledWith({
+      source: 'web',
+      title: '주간 회의',
+      meetingType: 'general',
+    });
+  });
+
+  it('유형 선택지는 자동·회의·스터디·세미나이고 기본은 자동이다', () => {
+    const { result } = renderHook(() => useCreateMeetingViewModel());
+    expect(result.current.meetingTypeOptions).toEqual([
+      { value: 'general', label: '자동' },
+      { value: 'meeting', label: '회의' },
+      { value: 'study', label: '스터디' },
+      { value: 'seminar', label: '세미나' },
+    ]);
+  });
+
+  it('유형을 스터디로 고르면 createMeeting에 meetingType으로 전달된다', async () => {
+    createMeetingMock.mockResolvedValueOnce({
+      code: 'abc12xyz',
+      source: 'web',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      hostToken: 'tok',
+    });
+    const { result } = renderHook(() => useCreateMeetingViewModel());
+    const { getByTestId, getByRole } = makeForm(result.current);
+    fireEvent.input(getByTestId('nickname-input'), { target: { value: '준' } });
+    fireEvent.change(getByTestId('type-select'), { target: { value: 'study' } });
+    await act(async () => {
+      fireEvent.click(getByRole('button', { name: 'submit' }));
+    });
+    await waitFor(() => expect(createMeetingMock).toHaveBeenCalled());
+    expect(createMeetingMock).toHaveBeenCalledWith(
+      expect.objectContaining({ meetingType: 'study' }),
+    );
   });
 
   it('성공 시 닉네임이 session store에 set 되고 router.push(`/meetings/{code}`)로 이동한다', async () => {

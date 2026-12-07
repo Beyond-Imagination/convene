@@ -1,7 +1,11 @@
 import { FinalizedReport } from '@/reports/application/report-lookup.service';
-import { ActionItem } from '@/shared-kernel/domain/value-objects/report-summary';
-import { KeyTopic } from '@/shared-kernel/domain/value-objects/report-summary';
-import { ReportSummary } from '@/shared-kernel/domain/value-objects/report-summary';
+import {
+  ActionItem,
+  KeyTopic,
+  QnA,
+  ReportSummary,
+  SeminarSession,
+} from '@/shared-kernel/domain/value-objects/report-summary';
 
 export const REPORT_ANCHOR_LABEL = 'Convene 회의록';
 
@@ -47,16 +51,57 @@ function keyTopicBlocks(topic: KeyTopic): NotionBlock[] {
   return [paragraph([richText(topic.topic, { bold: true })]), ...topic.points.map(bullet)];
 }
 
+function qnaBlocks(item: QnA): NotionBlock[] {
+  return [
+    paragraph([richText(`Q. ${item.question}`, { bold: true })]),
+    paragraph([richText(`A. ${item.answer ?? '(미해결)'}`)]),
+  ];
+}
+
+function sessionBlocks(session: SeminarSession): NotionBlock[] {
+  const title =
+    session.speaker === undefined ? session.title : `${session.title} (${session.speaker})`;
+  return [paragraph([richText(title, { bold: true })]), ...session.points.map(bullet)];
+}
+
+const todos = (items: ReadonlyArray<ActionItem>): NotionBlock[] =>
+  items.map((i) => todo(actionItemText(i)));
+
+/** 형식별 섹션(제목, 블록). 비어 있는 섹션은 제목까지 뺀다. */
+function sections(summary: ReportSummary): Array<[string, NotionBlock[]]> {
+  switch (summary.kind) {
+    case 'meeting':
+      return [
+        ['결정사항', summary.decisions.map(bullet)],
+        ['액션 아이템', todos(summary.actionItems)],
+        ['핵심 토픽', summary.keyTopics.flatMap(keyTopicBlocks)],
+      ];
+    case 'study':
+      return [
+        ['학습 내용', summary.concepts.flatMap(keyTopicBlocks)],
+        ['질문과 답', summary.qna.flatMap(qnaBlocks)],
+        ['과제', todos(summary.assignments)],
+        ['안내', summary.notices.map(bullet)],
+      ];
+    case 'seminar':
+      return [
+        ['발표별 정리', summary.sessions.flatMap(sessionBlocks)],
+        ['질문과 답', summary.qna.flatMap(qnaBlocks)],
+        ['핵심 인사이트', summary.takeaways.map(bullet)],
+        ['안내', summary.notices.map(bullet)],
+      ];
+    case 'general':
+      return [
+        ['주요 내용', summary.keyTopics.flatMap(keyTopicBlocks)],
+        ['후속 작업', todos(summary.actionItems)],
+      ];
+  }
+}
+
 function summaryBlocks(summary: ReportSummary): NotionBlock[] {
   const blocks: NotionBlock[] = [heading('요약'), paragraph([richText(summary.overview)])];
-  if (summary.decisions.length > 0) {
-    blocks.push(heading('결정사항'), ...summary.decisions.map(bullet));
-  }
-  if (summary.actionItems.length > 0) {
-    blocks.push(heading('액션 아이템'), ...summary.actionItems.map((i) => todo(actionItemText(i))));
-  }
-  if (summary.keyTopics.length > 0) {
-    blocks.push(heading('핵심 토픽'), ...summary.keyTopics.flatMap(keyTopicBlocks));
+  for (const [title, body] of sections(summary)) {
+    if (body.length > 0) blocks.push(heading(title), ...body);
   }
   return blocks;
 }

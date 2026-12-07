@@ -7,12 +7,18 @@ import { ParticipantEntry } from '@/reports/domain/entries/participant-entry';
 import { TranscriptSegment } from '@/reports/domain/entries/transcript-segment';
 import { MeetingReport } from '@/reports/domain/meeting-report';
 import { REPORT_REPOSITORY, ReportRepository } from '@/reports/domain/ports/report.repository';
-import { SUMMARIZER, SummarizerPort } from '@/reports/domain/ports/summarizer.port';
+import {
+  SUMMARIZER,
+  SummarizerInput,
+  SummarizerPort,
+} from '@/reports/domain/ports/summarizer.port';
 import { notionPushResult } from '@/reports/domain/value-objects/notion-push-result';
 import { Page, ReportListCriteria } from '@/reports/domain/value-objects/report-list-query';
+import { summaryKindFor } from '@/reports/domain/value-objects/summary-kind';
 import { ChatEntry } from '@/shared-kernel/domain/value-objects/chat-entry';
 import { ExternalReference } from '@/shared-kernel/domain/value-objects/external-reference';
 import { MeetingType } from '@/shared-kernel/domain/value-objects/meeting-type';
+import { ReportSummary, SummaryKind } from '@/shared-kernel/domain/value-objects/report-summary';
 import { Source } from '@/shared-kernel/domain/value-objects/source';
 import { NestEventBusDomainEventPublisher } from '@/shared-kernel/infrastructure/nest-event-bus.publisher';
 import { PinoLoggerAdapter } from '@/shared-kernel/infrastructure/pino-logger.adapter';
@@ -93,10 +99,7 @@ export class ReportFinalizationService {
       meetingStartedAtMs: report.startedAt.getTime(),
       participantNames,
     });
-    this.logger.info(
-      { reportId: report.id, meetingCode: report.code },
-      'report draft created',
-    );
+    this.logger.info({ reportId: report.id, meetingCode: report.code }, 'report draft created');
     return report;
   }
 
@@ -106,16 +109,7 @@ export class ReportFinalizationService {
     await this.repository.save(report);
 
     try {
-      const summary = await this.summarizer.summarize({
-        transcript: command.transcript,
-        chat: report.chat,
-        meta: {
-          meetingId: report.meetingId,
-          code: report.code,
-          startedAt: report.startedAt,
-          endedAt: report.endedAt,
-        },
-      });
+      const summary = await this.summarize(report, command.transcript);
       report.applySummary(summary);
       await this.repository.save(report);
       await this.eventPublisher.publish(REPORT_EVENTS.SUMMARY_COMPLETED, {
@@ -164,16 +158,7 @@ export class ReportFinalizationService {
 
     // summarize 실패는 catch 하지 않고 전파한다.
     // 이 시점 이전에는 어떤 상태 변경/저장도 하지 않았으므로 기존 회의록 상태(done/failed)는 그대로 보존된다.
-    const summary = await this.summarizer.summarize({
-      transcript: report.transcript,
-      chat: report.chat,
-      meta: {
-        meetingId: report.meetingId,
-        code: report.code,
-        startedAt: report.startedAt,
-        endedAt: report.endedAt,
-      },
-    });
+    const summary = await this.summarize(report, report.transcript);
     report.replaceSummary(summary);
     await this.repository.save(report);
     await this.eventPublisher.publish(REPORT_EVENTS.SUMMARY_COMPLETED, {
@@ -218,11 +203,38 @@ export class ReportFinalizationService {
 
   async recordNotionPush(command: RecordNotionPushCommand): Promise<void> {
     const report = await this.requireReport(command.reportId);
-    report.attachNotionPushResult(
-      notionPushResult({ pageId: command.pageId, at: command.at }),
-    );
+    report.attachNotionPushResult(notionPushResult({ pageId: command.pageId, at: command.at }));
     await this.repository.save(report);
     this.logger.info({ reportId: command.reportId }, 'report notion push recorded');
+  }
+
+  /** 형식은 회의 유형으로 정하고, 자동이면 모델에 먼저 묻는다. */
+  private async summarize(
+    report: MeetingReport,
+    transcript: ReadonlyArray<TranscriptSegment>,
+  ): Promise<ReportSummary> {
+    const input: SummarizerInput = {
+      transcript,
+      chat: report.chat,
+      meta: {
+        meetingId: report.meetingId,
+        code: report.code,
+        startedAt: report.startedAt,
+        endedAt: report.endedAt,
+      },
+    };
+    const kind = summaryKindFor(report.meetingType) ?? (await this.classify(report.id, input));
+    return this.summarizer.summarize(input, kind);
+  }
+
+  /** 판정 실패로 요약까지 잃지 않도록 일반 형식으로 이어 간다. */
+  private async classify(reportId: string, input: SummarizerInput): Promise<SummaryKind> {
+    try {
+      return await this.summarizer.classify(input);
+    } catch (err) {
+      this.logger.warn({ reportId, err }, 'report summary kind classification failed');
+      return 'general';
+    }
   }
 
   private async requireReport(reportId: string): Promise<MeetingReport> {

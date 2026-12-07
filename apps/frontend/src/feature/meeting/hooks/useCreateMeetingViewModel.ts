@@ -1,11 +1,17 @@
 'use client';
 
+import type { MeetingType } from '@convene/shared-interfaces';
 import { useRouter } from 'next/navigation';
 import { type BaseSyntheticEvent, useState } from 'react';
 import { type FieldErrors, useForm, type UseFormRegisterReturn } from 'react-hook-form';
 
 import { createMeeting, MeetingApiError } from '@/shared/api/meeting.api';
-import { getLastNickname, saveHostToken, saveLastNickname, saveNickname } from '@/shared/stores/meeting.storage';
+import {
+  getLastNickname,
+  saveHostToken,
+  saveLastNickname,
+  saveNickname,
+} from '@/shared/stores/meeting.storage';
 import { useSessionStore } from '@/shared/stores/session.store';
 
 export const NICKNAME_MIN = 1;
@@ -13,15 +19,36 @@ export const NICKNAME_MAX = 30;
 
 export type CreateMeetingStatus = 'idle' | 'submitting' | 'error';
 
+/** 생성 화면에서 고를 수 있는 유형. 노션 회고·주간 공유는 노션 경로 전용이라 뺀다. */
+export type CreatableMeetingType = Extract<
+  MeetingType,
+  'general' | 'meeting' | 'study' | 'seminar'
+>;
+
+export interface MeetingTypeOption {
+  readonly value: CreatableMeetingType;
+  readonly label: string;
+}
+
+/** 자동(general)은 요약 형식을 모델이 고른다. */
+export const MEETING_TYPE_OPTIONS: ReadonlyArray<MeetingTypeOption> = [
+  { value: 'general', label: '자동' },
+  { value: 'meeting', label: '회의' },
+  { value: 'study', label: '스터디' },
+  { value: 'seminar', label: '세미나' },
+];
+
 export interface CreateMeetingFormValues {
   nickname: string;
   title: string;
+  meetingType: CreatableMeetingType;
 }
 
 export interface UseCreateMeetingViewModel {
   readonly status: CreateMeetingStatus;
   readonly errorMessage: string | null;
   readonly register: (name: keyof CreateMeetingFormValues) => UseFormRegisterReturn;
+  readonly meetingTypeOptions: ReadonlyArray<MeetingTypeOption>;
   readonly errors: FieldErrors<CreateMeetingFormValues>;
   readonly handleSubmit: (e?: BaseSyntheticEvent) => Promise<void>;
 }
@@ -46,7 +73,7 @@ export function useCreateMeetingViewModel(): UseCreateMeetingViewModel {
     handleSubmit: rhfHandleSubmit,
     formState: { errors },
   } = useForm<CreateMeetingFormValues>({
-    defaultValues: { nickname: getLastNickname(), title: '' },
+    defaultValues: { nickname: getLastNickname(), title: '', meetingType: 'general' },
     mode: 'onSubmit',
   });
 
@@ -60,6 +87,7 @@ export function useCreateMeetingViewModel(): UseCreateMeetingViewModel {
         source: 'web',
         // 비어 있으면 제목을 보내지 않는다(서버는 미지정으로 처리).
         title: trimmedTitle === '' ? undefined : trimmedTitle,
+        meetingType: values.meetingType,
       });
       saveHostToken(res.code, res.hostToken);
       saveNickname(res.code, trimmed);
@@ -94,6 +122,7 @@ export function useCreateMeetingViewModel(): UseCreateMeetingViewModel {
     status,
     errorMessage,
     register: registerField,
+    meetingTypeOptions: MEETING_TYPE_OPTIONS,
     errors,
     handleSubmit,
   };

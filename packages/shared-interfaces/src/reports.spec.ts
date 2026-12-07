@@ -11,6 +11,8 @@ import {
   type ReportPipelineStage,
   type ReportPipelineStatus,
   type ReportSortOption,
+  type ReportSummaryWire,
+  SUMMARY_KINDS,
 } from './reports.js';
 
 describe('Reports wire format constants', () => {
@@ -86,5 +88,37 @@ describe('Reports wire format type-compile checks', () => {
       pushedToNotion: null,
     };
     expect(detail.pipeline.failures).toEqual([]);
+  });
+});
+
+describe('요약 wire format', () => {
+  it('SUMMARY_KINDS는 회의·스터디·세미나·일반 네 형식이다', () => {
+    expect(SUMMARY_KINDS).toEqual(['meeting', 'study', 'seminar', 'general']);
+  });
+
+  it('ReportSummaryWire는 kind로 형식별 필드를 가른다 (컴파일 체크)', () => {
+    const summaries: ReportSummaryWire[] = [
+      { kind: 'meeting', title: 't', overview: 'o', decisions: [], actionItems: [], keyTopics: [] },
+      {
+        kind: 'study',
+        title: 't',
+        overview: 'o',
+        concepts: [{ topic: 'MVCC', points: ['스냅샷'] }],
+        qna: [{ question: 'q' }],
+        assignments: [{ task: '발제' }],
+        notices: [],
+      },
+      {
+        kind: 'seminar',
+        title: 't',
+        overview: 'o',
+        sessions: [{ title: '발표', points: ['p'] }],
+        qna: [],
+        takeaways: [],
+        notices: [],
+      },
+      { kind: 'general', title: 't', overview: 'o', keyTopics: [], actionItems: [] },
+    ];
+    expect(summaries.map((s) => s.kind)).toEqual(['meeting', 'study', 'seminar', 'general']);
   });
 });
