@@ -1,6 +1,6 @@
 import './globals.css';
 
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, Manrope } from 'next/font/google';
 
 import { THEME_INIT_SCRIPT } from '@/shared/stores/theme.store';
@@ -22,7 +22,17 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: 'Convene',
   description: 'WebRTC meetings + chat + structured meeting reports.',
-  icons: { icon: '/logo.svg' },
+  icons: { icon: '/logo.svg', apple: '/apple-touch-icon.png' },
+  manifest: '/manifest.json',
+  appleWebApp: { capable: true, title: 'Convene', statusBarStyle: 'default' },
+};
+
+// globals.css 의 --bg 와 맞춘다.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7f4ee' },
+    { media: '(prefers-color-scheme: dark)', color: '#221f1b' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
