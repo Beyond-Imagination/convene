@@ -69,7 +69,8 @@ export function MeetingNotifications() {
           aria-live="polite"
           aria-atomic="true"
           data-kind={notice.kind}
-          className={`border-border bg-surface text-text pointer-events-auto relative z-10 grid max-w-full items-center rounded-full border py-1.5 pl-3 pr-[7px] shadow-[0_4px_14px_rgba(0,0,0,0.08)] ${isEntry ? 'w-[200px] grid-cols-[24px_minmax(0,1fr)_24px] gap-1' : 'w-[340px] grid-cols-[18px_minmax(0,1fr)_auto_28px] gap-2'}`}
+          data-closing={vm.isClosing}
+          className={`border-border bg-surface text-text relative z-10 grid max-w-full items-center rounded-full border py-1.5 pl-3 pr-[7px] shadow-[0_4px_14px_rgba(0,0,0,0.08)] ${vm.isClosing ? 'pointer-events-none opacity-0 transition-opacity duration-200 ease-out motion-reduce:transition-none' : 'pointer-events-auto opacity-100'} ${isEntry ? 'w-[200px] grid-cols-[24px_minmax(0,1fr)_24px] gap-1' : 'w-[340px] grid-cols-[18px_minmax(0,1fr)_auto_28px] gap-2'}`}
         >
           <span className="text-accent-on grid h-6 place-items-center">
             {isEntry ? (

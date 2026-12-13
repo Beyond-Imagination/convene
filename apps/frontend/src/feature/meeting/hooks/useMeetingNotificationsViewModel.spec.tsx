@@ -32,11 +32,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('다른 참가자의 입장을 알리고 네 초 뒤 자동으로 닫는다', () => {
+it('입장 팝업은 마지막 이백 밀리초 동안 페이드아웃하고 세 초 뒤 닫힌다', () => {
   const { result, joined } = setup();
   joined('p1', '지은');
   expect(result.current.notice).toEqual({ kind: 'join', text: '지은님이 입장했습니다' });
-  act(() => vi.advanceTimersByTime(4000));
+  act(() => vi.advanceTimersByTime(2799));
+  expect(result.current.isClosing).toBe(false);
+  act(() => vi.advanceTimersByTime(1));
+  expect(result.current.isClosing).toBe(true);
+  expect(result.current.notice).not.toBeNull();
+  act(() => vi.advanceTimersByTime(200));
   expect(result.current.notice).toBeNull();
 });
 
@@ -46,6 +51,7 @@ it('본인 입장과 같은 참가자의 중복 입장은 알리지 않는다', 
   expect(result.current.notice).toBeNull();
   joined('p1', '지은');
   act(() => result.current.dismiss());
+  act(() => vi.advanceTimersByTime(200));
   joined('p1', '지은');
   expect(result.current.notice).toBeNull();
 });
@@ -54,12 +60,16 @@ it('채팅 본문은 이모지를 나누지 않고 스무 자까지만 보여 �
   const { result } = setup();
   act(() => result.current.notifyChat({ nickname: '민수', text: '가'.repeat(21), sentAt: '1' }));
   expect(result.current.notice?.text).toBe(`민수: ${'가'.repeat(20)}...`);
-  act(() => vi.advanceTimersByTime(3000));
+  act(() => vi.advanceTimersByTime(2900));
+  expect(result.current.isClosing).toBe(true);
   act(() => result.current.notifyChat({ nickname: '서연', text: '👩‍💻'.repeat(21), sentAt: '2' }));
   expect(result.current.notice?.text).toBe(`서연: ${'👩‍💻'.repeat(20)}...`);
-  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.isClosing).toBe(false);
+  act(() => vi.advanceTimersByTime(100));
   expect(result.current.notice).not.toBeNull();
-  act(() => vi.advanceTimersByTime(3000));
+  act(() => vi.advanceTimersByTime(2700));
+  expect(result.current.isClosing).toBe(true);
+  act(() => vi.advanceTimersByTime(200));
   expect(result.current.notice).toBeNull();
 });
 
@@ -99,4 +109,16 @@ it('다른 앱을 볼 때는 화면 팝업이나 시스템 알림 없이 미읽�
   expect(createNotification).not.toHaveBeenCalled();
   expect(requestPermission).not.toHaveBeenCalled();
   expect(register).not.toHaveBeenCalled();
+});
+
+it('닫기 버튼으로 닫을 때도 페이드아웃하며 다시 닫아도 종료 시간이 늦춰지지 않는다', () => {
+  const { result, joined } = setup();
+  joined('p1', '지은');
+  act(() => result.current.dismiss());
+  expect(result.current.isClosing).toBe(true);
+  expect(result.current.notice).not.toBeNull();
+  act(() => vi.advanceTimersByTime(100));
+  act(() => result.current.dismiss());
+  act(() => vi.advanceTimersByTime(100));
+  expect(result.current.notice).toBeNull();
 });

@@ -11,7 +11,8 @@ import type { Socket } from 'socket.io-client';
 
 import { useNotificationPreferencesStore } from '@/shared/stores/notification-preferences.store';
 
-const NOTICE_DURATION_MS = 4000;
+const NOTICE_DURATION_MS = 3000;
+const NOTICE_FADE_MS = 200;
 const PREVIEW_LENGTH = 20;
 const NO_PARTICIPANTS: ReadonlyArray<{ participantId: string }> = [];
 
@@ -29,6 +30,7 @@ export interface MeetingNotificationsParams {
 
 export interface MeetingNotificationsViewModel {
   readonly notice: MeetingNotice | null;
+  readonly isClosing: boolean;
   readonly isActive: boolean;
   readonly unreadCount: number;
   readonly readRequest: number;
@@ -67,6 +69,7 @@ export function useMeetingNotificationsViewModel(
   const paramsRef = useRef(params);
   paramsRef.current = params;
   const [notice, setNotice] = useState<MeetingNotice | null>(null);
+  const [isClosing, setClosing] = useState(false);
   const [unreadCount, updateUnreadCount] = useState(0);
   const [readRequest, setReadRequest] = useState(0);
   const [isActive, setActive] = useState(true);
@@ -75,38 +78,49 @@ export function useMeetingNotificationsViewModel(
   const knownParticipants = useRef(new Set(participants.map((p) => p.participantId)));
   const noticeRef = useRef<MeetingNotice | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const entryNotifications = useNotificationPreferencesStore((s) => s.entryNotifications);
-  const dismiss = useCallback(() => {
+  const hide = useCallback(() => {
     if (timerRef.current !== null) clearTimeout(timerRef.current);
+    if (fadeTimerRef.current !== null) clearTimeout(fadeTimerRef.current);
+    timerRef.current = null;
+    fadeTimerRef.current = null;
     noticeRef.current = null;
     setNotice(null);
+    setClosing(false);
   }, []);
+  const dismiss = useCallback(() => {
+    if (noticeRef.current === null || fadeTimerRef.current !== null) return;
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    setClosing(true);
+    fadeTimerRef.current = setTimeout(hide, NOTICE_FADE_MS);
+  }, [hide]);
   const openChat = useCallback(() => {
-    dismiss();
+    hide();
     updateUnreadCount(0);
     setReadRequest((request) => request + 1);
     if (document.fullscreenElement !== null && typeof document.exitFullscreen === 'function') {
       void document.exitFullscreen().catch(() => {});
     }
     paramsRef.current.onOpenChat();
-  }, [dismiss]);
+  }, [hide]);
   const setUnreadCount = useCallback(
     (count: number) => {
       updateUnreadCount(count);
       if (count === 0) {
-        if (noticeRef.current?.kind === 'chat') dismiss();
+        if (noticeRef.current?.kind === 'chat') hide();
       }
     },
-    [dismiss],
+    [hide],
   );
   const show = useCallback(
     (next: MeetingNotice) => {
-      dismiss();
+      hide();
       noticeRef.current = next;
       setNotice(next);
-      timerRef.current = setTimeout(dismiss, NOTICE_DURATION_MS);
+      timerRef.current = setTimeout(dismiss, NOTICE_DURATION_MS - NOTICE_FADE_MS);
     },
-    [dismiss],
+    [dismiss, hide],
   );
   const notifyChat = useCallback(
     (message: ChatPostedBroadcast) => {
@@ -115,9 +129,9 @@ export function useMeetingNotificationsViewModel(
         show({ kind: 'chat', text });
         return;
       }
-      dismiss();
+      hide();
     },
-    [dismiss, show],
+    [hide, show],
   );
 
   useEffect(() => {
@@ -174,12 +188,14 @@ export function useMeetingNotificationsViewModel(
   useEffect(
     () => () => {
       if (timerRef.current !== null) clearTimeout(timerRef.current);
+      if (fadeTimerRef.current !== null) clearTimeout(fadeTimerRef.current);
     },
     [],
   );
 
   return {
     notice,
+    isClosing,
     isActive,
     unreadCount,
     readRequest,
