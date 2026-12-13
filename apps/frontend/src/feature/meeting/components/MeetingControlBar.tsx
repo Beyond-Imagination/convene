@@ -14,6 +14,7 @@ import {
   VideoIcon,
   VideoOffIcon,
 } from '@/feature/meeting/components/icons';
+import { MeetingChatUnreadBadge } from '@/feature/meeting/components/MeetingNotifications';
 import type { UseMediasoupViewModel } from '@/feature/meeting/hooks/useMediasoupViewModel';
 import type { UseReactionViewModel } from '@/feature/meeting/hooks/useReactionViewModel';
 
@@ -225,15 +226,9 @@ export function MeetingControlBar({
         >
           <span className="relative inline-flex">
             <ChatIcon />
-            {hasUnreadChat && (
-              <span
-                aria-hidden="true"
-                className="bg-danger absolute -right-1 -top-1 h-2 w-2 rounded-full"
-              />
-            )}
           </span>
           채팅
-          {hasUnreadChat && <span className="sr-only">, 새 메시지 있음</span>}
+          <MeetingChatUnreadBadge fallback={hasUnreadChat} />
         </button>
       )}
 

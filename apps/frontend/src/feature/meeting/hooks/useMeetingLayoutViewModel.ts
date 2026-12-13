@@ -122,6 +122,7 @@ interface UseMeetingLayoutViewModel {
   /** 기본값은 웹 열림 / 모바일 닫힘. 모바일에서는 채팅이 화면을 덮기 때문이다. */
   readonly isChatOpen: boolean;
   readonly toggleChat: () => void;
+  readonly openChat: () => void;
   /** 채팅 패널이 알려 준다. 회의 화면은 이 불리언이 바뀔 때만 다시 그려진다. */
   readonly hasUnreadChat: boolean;
   readonly setHasUnreadChat: (hasUnread: boolean) => void;
@@ -267,6 +268,7 @@ export function useMeetingLayoutViewModel(
   const toggleBugReport = useCallback(() => setBugReportOpen((open) => !open), []);
   const isChatOpen = chatOverride ?? variant === 'desktop';
   const toggleChat = useCallback(() => setChatOverride(!isChatOpen), [isChatOpen]);
+  const openChat = useCallback(() => setChatOverride(true), []);
   const isStripOpen = stripOverride ?? variant === 'desktop';
   const toggleStrip = useCallback(() => setStripOverride(!isStripOpen), [isStripOpen]);
 
@@ -283,6 +285,7 @@ export function useMeetingLayoutViewModel(
   return {
     isChatOpen,
     toggleChat,
+    openChat,
     hasUnreadChat,
     setHasUnreadChat,
     isSettingsOpen,

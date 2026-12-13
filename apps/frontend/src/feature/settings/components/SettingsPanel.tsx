@@ -2,7 +2,10 @@
 
 import { type ReactNode, useId } from 'react';
 
-import { useSettingsViewModel } from '@/feature/settings/hooks/useSettingsViewModel';
+import {
+  type UseSettingsViewModel,
+  useSettingsViewModel,
+} from '@/feature/settings/hooks/useSettingsViewModel';
 import { Dialog } from '@/shared/Dialog';
 import type { ThemePreference } from '@/shared/stores/theme.store';
 import type { VideoQuality } from '@/shared/stores/video-quality.store';
@@ -245,6 +248,35 @@ export function MeetingGuideSetting({
   );
 }
 
+function NotificationSettings({ vm }: { readonly vm: UseSettingsViewModel }) {
+  return (
+    <SettingRow
+      title="참가자 입장 알림"
+      description="누군가 입장하면 회의 화면 위에 잠시 표시해요."
+    >
+      {() => (
+        <label className="relative inline-flex cursor-pointer items-center">
+          <input
+            type="checkbox"
+            checked={vm.entryNotifications}
+            onChange={(event) => vm.setEntryNotifications(event.target.checked)}
+            aria-label="참가자 입장 알림"
+            className="peer sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className="bg-text/20 peer-checked:bg-accent peer-focus-visible:ring-accent/30 h-6 w-11 rounded-full transition-colors peer-focus-visible:ring-4"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"
+          />
+        </label>
+      )}
+    </SettingRow>
+  );
+}
+
 /** 설정 페이지와 회의 중 설정 모달이 같은 내용을 보여 준다. 항목이 늘면 여기에 줄을 더한다. */
 export function SettingsPanel() {
   const vm = useSettingsViewModel();
@@ -262,6 +294,7 @@ export function SettingsPanel() {
         value={vm.meetingGuide}
         onChange={vm.setMeetingGuide}
       />
+      <NotificationSettings vm={vm} />
     </div>
   );
 }

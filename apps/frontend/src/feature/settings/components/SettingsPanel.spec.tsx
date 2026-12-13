@@ -131,3 +131,26 @@ describe('SettingsPanel - 영상 화질', () => {
     expect(useVideoQualityStore.getState().quality).toBe('saver');
   });
 });
+
+describe('SettingsPanel - 회의 알림', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('입장 팝업만 설정하며 브라우저 알림 권한은 요청하지 않는다', () => {
+    const requestPermission = vi.fn().mockResolvedValue('granted');
+    vi.stubGlobal('Notification', { permission: 'default', requestPermission });
+    render(<SettingsPanel />);
+    const entry = screen.getByRole('checkbox', { name: '참가자 입장 알림' });
+    expect(entry).toBeChecked();
+    fireEvent.click(entry);
+    expect(entry).not.toBeChecked();
+    expect(
+      screen.queryByRole('checkbox', { name: '다른 앱에서 채팅 알림' }),
+    ).not.toBeInTheDocument();
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+});

@@ -107,6 +107,19 @@ export function ChatIcon({ className }: IconProps) {
   );
 }
 
+export function UserPlusIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <circle
+        cx="9"
+        cy="8"
+        r="3"
+      />
+      <path d="M3 21v-2a6 6 0 0 1 12 0v2M19 8v6M16 11h6" />
+    </svg>
+  );
+}
+
 export function CloseIcon({ className }: IconProps) {
   return (
     <svg {...base(className)}>
