@@ -4,16 +4,14 @@ export const NOTIFICATION_PREFERENCES_KEY = 'convene.notifications';
 
 interface NotificationPreferences {
   readonly entryNotifications: boolean;
-  readonly desktopNotifications: boolean;
 }
 
 interface NotificationPreferencesState extends NotificationPreferences {
   readonly hydrate: () => void;
   readonly setEntryNotifications: (enabled: boolean) => void;
-  readonly setDesktopNotifications: (enabled: boolean) => void;
 }
 
-const DEFAULTS: NotificationPreferences = { entryNotifications: true, desktopNotifications: false };
+const DEFAULTS: NotificationPreferences = { entryNotifications: true };
 
 const readStored = (): NotificationPreferences => {
   try {
@@ -23,7 +21,6 @@ const readStored = (): NotificationPreferences => {
     if (typeof value !== 'object' || value === null) return DEFAULTS;
     return {
       entryNotifications: !('entryNotifications' in value) || value.entryNotifications !== false,
-      desktopNotifications: 'desktopNotifications' in value && value.desktopNotifications === true,
     };
   } catch {
     return DEFAULTS;
@@ -34,7 +31,6 @@ export const useNotificationPreferencesStore = create<NotificationPreferencesSta
   const save = (patch: Partial<NotificationPreferences>): void => {
     const preferences = {
       entryNotifications: get().entryNotifications,
-      desktopNotifications: get().desktopNotifications,
       ...patch,
     };
     try {
@@ -48,6 +44,5 @@ export const useNotificationPreferencesStore = create<NotificationPreferencesSta
     ...DEFAULTS,
     hydrate: () => set(readStored()),
     setEntryNotifications: (entryNotifications) => save({ entryNotifications }),
-    setDesktopNotifications: (desktopNotifications) => save({ desktopNotifications }),
   };
 });

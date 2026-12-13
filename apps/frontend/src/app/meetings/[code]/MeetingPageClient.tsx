@@ -165,8 +165,6 @@ function MeetingSession({ code }: { readonly code: string }) {
   return (
     <MeetingNotificationsProvider
       socket={joinedSocket}
-      code={code}
-      title={entry.meeting?.title ?? null}
       selfParticipantId={meetingVm.selfParticipantId}
       participants={meetingVm.remoteParticipants}
       onOpenChat={layout.openChat}

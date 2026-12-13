@@ -1,8 +1,6 @@
 import { MEETING_WS_EVENTS } from '@convene/shared-interfaces';
 import { act, renderHook } from '@testing-library/react';
 
-import { NOTIFICATION_PREFERENCES_KEY } from '@/shared/stores/notification-preferences.store';
-
 import { useMeetingNotificationsViewModel } from './useMeetingNotificationsViewModel';
 
 const setup = () => {
@@ -10,7 +8,6 @@ const setup = () => {
   const hook = renderHook(() =>
     useMeetingNotificationsViewModel({
       socket,
-      code: 'abc12xyz',
       selfParticipantId: 'me',
       onOpenChat: vi.fn(),
     }),
@@ -77,74 +74,29 @@ it('팝업을 닫아도 미읽음 개수는 유지하고 채팅을 열 때만 �
   expect(result.current.readRequest).toBe(1);
 });
 
-it('다른 앱을 볼 때는 시스템 채팅 알림만 띄우며 클릭하면 회의 채팅을 연다', async () => {
-  const create = vi.fn();
-  const close = vi.fn();
+it('다른 앱을 볼 때는 화면 팝업이나 시스템 알림 없이 미읽음만 유지한다', () => {
+  const createNotification = vi.fn();
+  const requestPermission = vi.fn();
+  const register = vi.fn();
   class FakeNotification {
     static permission = 'granted';
-    onclick: (() => void) | null = null;
-    close = close;
-    constructor(title: string, options: NotificationOptions) {
-      create(title, options, this);
+    static requestPermission = requestPermission;
+    constructor() {
+      createNotification();
     }
   }
   vi.stubGlobal('Notification', FakeNotification);
+  vi.stubGlobal('navigator', { serviceWorker: { register } });
   vi.mocked(document.hasFocus).mockReturnValue(false);
-  window.localStorage.setItem(
-    NOTIFICATION_PREFERENCES_KEY,
-    JSON.stringify({ desktopNotifications: true }),
-  );
   const { result, joined } = setup();
   joined('p1', '지은');
+  act(() => {
+    result.current.setUnreadCount(1);
+    result.current.notifyChat({ nickname: '민수', text: '확인 부탁드려요', sentAt: '1' });
+  });
   expect(result.current.notice).toBeNull();
-  expect(create).not.toHaveBeenCalled();
-  await act(async () =>
-    result.current.notifyChat({ nickname: '민수', text: '확인 부탁드려요', sentAt: '1' }),
-  );
-  expect(result.current.notice).toBeNull();
-  expect(create).toHaveBeenCalledWith(
-    'Convene · 회의 abc12xyz',
-    expect.objectContaining({ body: '민수: 확인 부탁드려요', silent: true }),
-    expect.anything(),
-  );
-  act(() => create.mock.calls[0][2].onclick());
-  expect(result.current.readRequest).toBe(1);
-  expect(close).toHaveBeenCalled();
-});
-
-it('이전 시스템 알림 준비가 늦어져도 최종 알림에는 최신 채팅을 표시한다', async () => {
-  vi.stubGlobal('Notification', { permission: 'granted' });
-  vi.mocked(document.hasFocus).mockReturnValue(false);
-  window.localStorage.setItem(
-    NOTIFICATION_PREFERENCES_KEY,
-    JSON.stringify({ desktopNotifications: true }),
-  );
-  const registration = {
-    showNotification: vi.fn().mockResolvedValue(undefined),
-    getNotifications: vi.fn().mockResolvedValue([]),
-  };
-  let completeFirst = (_value: typeof registration): void => {};
-  const firstRegistration = new Promise<typeof registration>((resolve) => {
-    completeFirst = resolve;
-  });
-  const register = vi.fn().mockReturnValueOnce(firstRegistration).mockResolvedValue(registration);
-  const serviceWorker = Object.assign(new EventTarget(), {
-    register,
-    ready: Promise.resolve(registration),
-  });
-  vi.stubGlobal('navigator', { serviceWorker });
-  const { result } = setup();
-  await act(async () =>
-    result.current.notifyChat({ nickname: '민수', text: '먼저 온 채팅', sentAt: '1' }),
-  );
-  await act(async () =>
-    result.current.notifyChat({ nickname: '서연', text: '가장 최근 채팅', sentAt: '2' }),
-  );
-  await act(async () => {
-    completeFirst(registration);
-  });
-  expect(registration.showNotification).toHaveBeenLastCalledWith(
-    'Convene · 회의 abc12xyz',
-    expect.objectContaining({ body: '서연: 가장 최근 채팅' }),
-  );
+  expect(result.current.unreadCount).toBe(1);
+  expect(createNotification).not.toHaveBeenCalled();
+  expect(requestPermission).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
 });

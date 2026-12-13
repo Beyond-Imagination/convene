@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { useMeetingGuideStore } from '@/shared/stores/meeting-guide.store';
 import { useThemeStore } from '@/shared/stores/theme.store';
@@ -140,7 +140,7 @@ describe('SettingsPanel - 회의 알림', () => {
     vi.unstubAllGlobals();
   });
 
-  it('입장 팝업을 끄고 시스템 알림은 사용자가 켤 때만 권한을 요청한다', async () => {
+  it('입장 팝업만 설정하며 브라우저 알림 권한은 요청하지 않는다', () => {
     const requestPermission = vi.fn().mockResolvedValue('granted');
     vi.stubGlobal('Notification', { permission: 'default', requestPermission });
     render(<SettingsPanel />);
@@ -148,11 +148,9 @@ describe('SettingsPanel - 회의 알림', () => {
     expect(entry).toBeChecked();
     fireEvent.click(entry);
     expect(entry).not.toBeChecked();
-    const desktop = screen.getByRole('checkbox', { name: '다른 앱에서 채팅 알림' });
-    expect(desktop).not.toBeChecked();
+    expect(
+      screen.queryByRole('checkbox', { name: '다른 앱에서 채팅 알림' }),
+    ).not.toBeInTheDocument();
     expect(requestPermission).not.toHaveBeenCalled();
-    fireEvent.click(desktop);
-    await waitFor(() => expect(desktop).toBeChecked());
-    expect(requestPermission).toHaveBeenCalledTimes(1);
   });
 });

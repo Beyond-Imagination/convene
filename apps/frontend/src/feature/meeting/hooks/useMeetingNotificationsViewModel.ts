@@ -9,11 +9,6 @@ import {
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 
-import {
-  type BrowserNotificationHandle,
-  OPEN_CHAT_MESSAGE,
-  showChatNotification,
-} from '@/shared/notifications/browser-notifications';
 import { useNotificationPreferencesStore } from '@/shared/stores/notification-preferences.store';
 
 const NOTICE_DURATION_MS = 4000;
@@ -27,8 +22,6 @@ export interface MeetingNotice {
 
 export interface MeetingNotificationsParams {
   readonly socket: Pick<Socket, 'on' | 'off'> | null;
-  readonly code: string;
-  readonly title?: string | null;
   readonly selfParticipantId?: string | null;
   readonly participants?: ReadonlyArray<{ readonly participantId: string }>;
   readonly onOpenChat: () => void;
@@ -82,25 +75,12 @@ export function useMeetingNotificationsViewModel(
   const knownParticipants = useRef(new Set(participants.map((p) => p.participantId)));
   const noticeRef = useRef<MeetingNotice | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const nativeRef = useRef<BrowserNotificationHandle | null>(null);
-  const generation = useRef(0);
-  const nativeQueue = useRef<Promise<void>>(Promise.resolve());
   const entryNotifications = useNotificationPreferencesStore((s) => s.entryNotifications);
-  const desktopNotifications = useNotificationPreferencesStore((s) => s.desktopNotifications);
-
-  const closeNative = useCallback(() => {
-    generation.current += 1;
-    const current = nativeRef.current;
-    nativeRef.current = null;
-    if (current !== null) void current.close().catch(() => {});
-  }, []);
   const dismiss = useCallback(() => {
-    generation.current += 1;
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     noticeRef.current = null;
     setNotice(null);
-    closeNative();
-  }, [closeNative]);
+  }, []);
   const openChat = useCallback(() => {
     dismiss();
     updateUnreadCount(0);
@@ -115,10 +95,9 @@ export function useMeetingNotificationsViewModel(
       updateUnreadCount(count);
       if (count === 0) {
         if (noticeRef.current?.kind === 'chat') dismiss();
-        else closeNative();
       }
     },
-    [dismiss, closeNative],
+    [dismiss],
   );
   const show = useCallback(
     (next: MeetingNotice) => {
@@ -137,34 +116,8 @@ export function useMeetingNotificationsViewModel(
         return;
       }
       dismiss();
-      if (!useNotificationPreferencesStore.getState().desktopNotifications) return;
-      const request = generation.current;
-      const { code, title = null } = paramsRef.current;
-      nativeQueue.current = nativeQueue.current
-        .catch(() => {})
-        .then(async () => {
-          if (request !== generation.current) return;
-          const handle = await showChatNotification({
-            code,
-            title,
-            body: text,
-            isCurrent: () => request === generation.current,
-            onOpen: () => {
-              window.focus();
-              openChat();
-            },
-          });
-          if (handle === null) return;
-          if (request !== generation.current) {
-            await handle.close();
-            return;
-          }
-          nativeRef.current = handle;
-          timerRef.current = setTimeout(dismiss, NOTICE_DURATION_MS);
-        })
-        .catch(() => {});
     },
-    [dismiss, openChat, show],
+    [dismiss, show],
   );
 
   useEffect(() => {
@@ -218,30 +171,11 @@ export function useMeetingNotificationsViewModel(
   useEffect(() => {
     if (!entryNotifications && noticeRef.current?.kind === 'join') dismiss();
   }, [entryNotifications, dismiss]);
-  useEffect(() => {
-    if (!desktopNotifications) closeNative();
-  }, [desktopNotifications, closeNative]);
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === OPEN_CHAT_MESSAGE && event.data?.code === paramsRef.current.code)
-        openChat();
-    };
-    navigator.serviceWorker?.addEventListener('message', onMessage);
-    const url = new URL(window.location.href);
-    if (url.searchParams.get('chat') === 'open') {
-      openChat();
-      url.searchParams.delete('chat');
-      window.history.replaceState(window.history.state, '', url);
-    }
-    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
-  }, [openChat]);
   useEffect(
     () => () => {
-      generation.current += 1;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
-      closeNative();
     },
-    [closeNative],
+    [],
   );
 
   return {
