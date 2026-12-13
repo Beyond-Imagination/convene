@@ -2,7 +2,10 @@
 
 import { type ReactNode, useId } from 'react';
 
-import { useSettingsViewModel } from '@/feature/settings/hooks/useSettingsViewModel';
+import {
+  type UseSettingsViewModel,
+  useSettingsViewModel,
+} from '@/feature/settings/hooks/useSettingsViewModel';
 import { Dialog } from '@/shared/Dialog';
 import type { ThemePreference } from '@/shared/stores/theme.store';
 import type { VideoQuality } from '@/shared/stores/video-quality.store';
@@ -245,6 +248,66 @@ export function MeetingGuideSetting({
   );
 }
 
+function NotificationSettings({ vm }: { readonly vm: UseSettingsViewModel }) {
+  const description =
+    vm.notificationPermission === 'unsupported'
+      ? '이 브라우저에서는 시스템 알림을 사용할 수 없어요.'
+      : vm.notificationPermission === 'denied'
+        ? '브라우저의 사이트 설정에서 알림을 허용해 주세요.'
+        : '켜면 알림 권한을 요청해요. 다른 탭이나 앱을 볼 때 채팅을 알려 줘요.';
+  const options = [
+    {
+      label: '참가자 입장 알림',
+      description: '누군가 입장하면 회의 화면 위에 잠시 표시해요.',
+      value: vm.entryNotifications,
+      onChange: vm.setEntryNotifications,
+      disabled: false,
+    },
+    {
+      label: '다른 앱에서 채팅 알림',
+      description,
+      value: vm.desktopNotifications,
+      onChange: vm.setDesktopNotifications,
+      disabled:
+        vm.notificationPermission === 'unsupported' || vm.isRequestingNotificationPermission,
+    },
+  ];
+  return (
+    <>
+      {options.map((option) => (
+        <SettingRow
+          key={option.label}
+          title={option.label}
+          description={option.description}
+        >
+          {() => (
+            <label className="relative inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                checked={option.value}
+                disabled={option.disabled}
+                onChange={(event) => {
+                  void option.onChange(event.target.checked);
+                }}
+                aria-label={option.label}
+                className="peer sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className="bg-text/20 peer-checked:bg-accent peer-focus-visible:ring-accent/30 h-6 w-11 rounded-full transition-colors peer-focus-visible:ring-4 peer-disabled:opacity-40"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-disabled:opacity-40"
+              />
+            </label>
+          )}
+        </SettingRow>
+      ))}
+    </>
+  );
+}
+
 /** 설정 페이지와 회의 중 설정 모달이 같은 내용을 보여 준다. 항목이 늘면 여기에 줄을 더한다. */
 export function SettingsPanel() {
   const vm = useSettingsViewModel();
@@ -262,6 +325,7 @@ export function SettingsPanel() {
         value={vm.meetingGuide}
         onChange={vm.setMeetingGuide}
       />
+      <NotificationSettings vm={vm} />
     </div>
   );
 }

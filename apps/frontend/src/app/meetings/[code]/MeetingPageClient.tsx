@@ -7,6 +7,7 @@ import { ChatPanel } from '@/feature/meeting/components/ChatPanel';
 import { EmbedGate } from '@/feature/meeting/components/EmbedGate';
 import { MeetingEntryGate } from '@/feature/meeting/components/MeetingEntryGate';
 import { MeetingGuide } from '@/feature/meeting/components/MeetingGuide';
+import { MeetingNotificationsProvider } from '@/feature/meeting/components/MeetingNotifications';
 import { MeetingScreen } from '@/feature/meeting/components/MeetingScreen';
 import { NicknameGate } from '@/feature/meeting/components/NicknameGate';
 import { useChatScrollViewModel, useChatViewModel } from '@/feature/meeting/hooks/useChatViewModel';
@@ -16,6 +17,7 @@ import { useMeetingCardViewModel } from '@/feature/meeting/hooks/useMeetingCardV
 import { useMeetingEntryViewModel } from '@/feature/meeting/hooks/useMeetingEntryViewModel';
 import { useMeetingGuideViewModel } from '@/feature/meeting/hooks/useMeetingGuideViewModel';
 import { useMeetingLayoutViewModel } from '@/feature/meeting/hooks/useMeetingLayoutViewModel';
+import { useMeetingNotifications } from '@/feature/meeting/hooks/useMeetingNotificationsViewModel';
 import { useMeetingViewModel } from '@/feature/meeting/hooks/useMeetingViewModel';
 import { useNicknameGateViewModel } from '@/feature/meeting/hooks/useNicknameGateViewModel';
 import { useReactionViewModel } from '@/feature/meeting/hooks/useReactionViewModel';
@@ -49,12 +51,17 @@ function ChatSection({
   readonly onUnreadChange: (hasUnread: boolean) => void;
 }) {
   const chatVm = useChatViewModel(socket, code, history);
+  const notifications = useMeetingNotifications();
   const scrollVm = useChatScrollViewModel({
     messages: chatVm.messages,
     arrivals: chatVm.arrivals,
     isOpen,
     myNickname,
     onUnreadChange,
+    isActive: notifications?.isActive,
+    readRequest: notifications?.readRequest,
+    onUnreadMessage: notifications?.notifyChat,
+    onUnreadCountChange: notifications?.setUnreadCount,
   });
   return (
     <ChatPanel
@@ -156,55 +163,64 @@ function MeetingSession({ code }: { readonly code: string }) {
   }
 
   return (
-    <div className="bg-bg text-text flex h-dvh overflow-hidden">
-      <MeetingScreen
-        {...meetingVm}
-        remoteParticipants={orderedParticipants}
-        mediasoup={mediasoupVm}
-        reaction={reactionVm}
-        title={entry.meeting?.title ?? null}
-        startedAt={entry.meeting?.startedAt ?? null}
-        isChatOpen={layout.isChatOpen}
-        onToggleChat={layout.toggleChat}
-        hasUnreadChat={layout.hasUnreadChat}
-        isSettingsOpen={layout.isSettingsOpen}
-        onToggleSettings={layout.toggleSettings}
-        isBugReportOpen={layout.isBugReportOpen}
-        onToggleBugReport={layout.toggleBugReport}
-        tileAreaRef={layout.tileAreaRef}
-        tileSize={layout.tileSize}
-        tileGap={layout.tileGap}
-        shareView={layout.shareView}
-        isSwipeable={layout.isSwipeable}
-        hasPageButtons={layout.hasPageButtons}
-        isStripOpen={layout.isStripOpen}
-        onToggleStrip={layout.toggleStrip}
-        page={layout.page}
-        pageSize={layout.pageSize}
-        pageCount={layout.pageCount}
-        canPrev={layout.canPrev}
-        canNext={layout.canNext}
-        onPrevPage={layout.prevPage}
-        onNextPage={layout.nextPage}
-      />
-      {/* 닫아도 unmount 하지 않는다 — 안 그러면 채팅 기록이 사라지고 그 동안의 메시지도 놓친다. */}
-      <aside
-        className={`border-border bg-paper fixed inset-0 z-20 flex-col border-l md:static md:z-auto md:w-[clamp(18rem,24vw,25rem)] md:shrink-0 md:pl-7 md:pr-8 ${
-          layout.isChatOpen ? 'flex' : 'hidden'
-        }`}
-      >
-        <ChatSection
-          socket={meetingVm.socket}
-          code={code}
-          myNickname={meetingVm.nickname}
-          history={meetingVm.chatHistory}
-          isOpen={layout.isChatOpen}
-          onClose={layout.toggleChat}
-          onUnreadChange={layout.setHasUnreadChat}
+    <MeetingNotificationsProvider
+      socket={joinedSocket}
+      code={code}
+      title={entry.meeting?.title ?? null}
+      selfParticipantId={meetingVm.selfParticipantId}
+      participants={meetingVm.remoteParticipants}
+      onOpenChat={layout.openChat}
+    >
+      <div className="bg-bg text-text flex h-dvh overflow-hidden">
+        <MeetingScreen
+          {...meetingVm}
+          remoteParticipants={orderedParticipants}
+          mediasoup={mediasoupVm}
+          reaction={reactionVm}
+          title={entry.meeting?.title ?? null}
+          startedAt={entry.meeting?.startedAt ?? null}
+          isChatOpen={layout.isChatOpen}
+          onToggleChat={layout.toggleChat}
+          hasUnreadChat={layout.hasUnreadChat}
+          isSettingsOpen={layout.isSettingsOpen}
+          onToggleSettings={layout.toggleSettings}
+          isBugReportOpen={layout.isBugReportOpen}
+          onToggleBugReport={layout.toggleBugReport}
+          tileAreaRef={layout.tileAreaRef}
+          tileSize={layout.tileSize}
+          tileGap={layout.tileGap}
+          shareView={layout.shareView}
+          isSwipeable={layout.isSwipeable}
+          hasPageButtons={layout.hasPageButtons}
+          isStripOpen={layout.isStripOpen}
+          onToggleStrip={layout.toggleStrip}
+          page={layout.page}
+          pageSize={layout.pageSize}
+          pageCount={layout.pageCount}
+          canPrev={layout.canPrev}
+          canNext={layout.canNext}
+          onPrevPage={layout.prevPage}
+          onNextPage={layout.nextPage}
         />
-      </aside>
-      <MeetingGuide {...guideVm} />
-    </div>
+        {/* 닫아도 unmount 하지 않는다 — 안 그러면 채팅 기록이 사라지고 그 동안의 메시지도 놓친다. */}
+        <aside
+          className={`border-border bg-paper fixed inset-0 z-20 flex-col border-l md:static md:z-auto md:w-[clamp(18rem,24vw,25rem)] md:shrink-0 md:pl-7 md:pr-8 ${
+            layout.isChatOpen ? 'flex' : 'hidden'
+          }`}
+        >
+          <ChatSection
+            socket={meetingVm.socket}
+            code={code}
+            myNickname={meetingVm.nickname}
+            history={meetingVm.chatHistory}
+            isOpen={layout.isChatOpen}
+            onClose={layout.toggleChat}
+            onUnreadChange={layout.setHasUnreadChat}
+          />
+        </aside>
+        <MeetingGuide {...guideVm} />
+      </div>
+    </MeetingNotificationsProvider>
   );
 }
 

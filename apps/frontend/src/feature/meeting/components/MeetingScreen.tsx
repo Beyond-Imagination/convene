@@ -6,6 +6,7 @@ import { BugReportDialog } from '@/feature/bug-report/components/BugReportPanel'
 import { LinkIcon, ReportProblemIcon, SettingsIcon } from '@/feature/meeting/components/icons';
 import { MeetingControlBar } from '@/feature/meeting/components/MeetingControlBar';
 import { RemoteAudioPlayer } from '@/feature/meeting/components/MeetingMedia';
+import { MeetingNotifications } from '@/feature/meeting/components/MeetingNotifications';
 import { VideoStage } from '@/feature/meeting/components/VideoStage';
 import type { UseMediasoupViewModel } from '@/feature/meeting/hooks/useMediasoupViewModel';
 import { useMeetingElapsedViewModel } from '@/feature/meeting/hooks/useMeetingElapsedViewModel';
@@ -243,6 +244,8 @@ export function MeetingScreen({
           </div>
         </div>
       </header>
+
+      <MeetingNotifications />
 
       {/* 상태 배너 (연결/미디어 진행·오류) — role/testid 보존 */}
       {(status === 'connecting' ||
