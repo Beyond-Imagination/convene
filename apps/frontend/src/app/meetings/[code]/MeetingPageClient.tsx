@@ -119,7 +119,7 @@ function MeetingSession({ code }: { readonly code: string }) {
   const gateVm = useNicknameGateViewModel(code, meetingVm.nicknameError);
   const guideVm = useMeetingGuideViewModel({
     ready: meetingVm.status === 'joined',
-    blocked: layout.isSettingsOpen || layout.isBugReportOpen,
+    blocked: layout.isSettingsOpen || layout.isFeedbackOpen,
   });
 
   if (entry.state !== 'ready') {
@@ -169,8 +169,8 @@ function MeetingSession({ code }: { readonly code: string }) {
         hasUnreadChat={layout.hasUnreadChat}
         isSettingsOpen={layout.isSettingsOpen}
         onToggleSettings={layout.toggleSettings}
-        isBugReportOpen={layout.isBugReportOpen}
-        onToggleBugReport={layout.toggleBugReport}
+        isFeedbackOpen={layout.isFeedbackOpen}
+        onToggleFeedback={layout.toggleFeedback}
         tileAreaRef={layout.tileAreaRef}
         tileSize={layout.tileSize}
         tileGap={layout.tileGap}

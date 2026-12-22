@@ -2,22 +2,30 @@ import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { NotionBugReportService } from '@/notion/application/notion-bug-report.service';
+import { NotionFeedbackService } from '@/notion/application/notion-feedback.service';
 import { stub } from '@/shared-kernel/testing/stub';
 
-import { NotionBugReportsController } from './notion-bug-reports.controller';
-import { BugReportDto } from './notion-meeting-params.dto';
+import { NotionFeedbackController } from './notion-feedback.controller';
+import { BugReportDto, ImprovementReportDto } from './notion-meeting-params.dto';
 
 const valid = {
   summary: '소리가 안 들려요',
   locations: ['meeting'],
-  steps: ['입장'],
   imageUploadIds: [],
 };
 
-const errorsOf = async (body: Record<string, unknown>): Promise<string[]> =>
+const validImprovement = {
+  summary: '다크 모드',
+  locations: ['home'],
+  imageUploadIds: [],
+};
+
+const errorsOf = async (
+  body: Record<string, unknown>,
+  dto: typeof BugReportDto | typeof ImprovementReportDto = BugReportDto,
+): Promise<string[]> =>
   (
-    await validate(plainToInstance(BugReportDto, body), {
+    await validate(plainToInstance(dto, body), {
       whitelist: true,
       forbidNonWhitelisted: true,
     })
@@ -38,8 +46,7 @@ describe('BugReportDto', () => {
     expect(await errorsOf({ ...valid, locations: ['kitchen'] })).toContain('locations');
   });
 
-  it('재현 단계와 이미지 수에 상한이 있다', async () => {
-    expect(await errorsOf({ ...valid, steps: Array(11).fill('a') })).toContain('steps');
+  it('이미지 수에 상한이 있다', async () => {
     expect(
       await errorsOf({
         ...valid,
@@ -53,21 +60,47 @@ describe('BugReportDto', () => {
   });
 
   it('선택 항목은 길이 상한을 지킨다', async () => {
-    expect(await errorsOf({ ...valid, notes: '가'.repeat(2001) })).toContain('notes');
+    expect(await errorsOf({ ...valid, reproduce: '가'.repeat(2001) })).toContain('reproduce');
     expect(await errorsOf({ ...valid, browser: '가'.repeat(201) })).toContain('browser');
+    expect(await errorsOf({ ...valid, viewport: '가'.repeat(201) })).toContain('viewport');
   });
 
-  it('모르는 필드는 거절한다', async () => {
+  it('없앤 예전 필드와 모르는 필드는 거절한다', async () => {
     expect(await errorsOf({ ...valid, admin: true })).toContain('admin');
+    expect(await errorsOf({ ...valid, steps: ['입장'] })).toContain('steps');
   });
 });
 
-describe('NotionBugReportsController', () => {
+describe('ImprovementReportDto', () => {
+  it('필수 항목만 있어도 통과한다', async () => {
+    expect(await errorsOf(validImprovement, ImprovementReportDto)).toEqual([]);
+  });
+
+  it('바라는 점은 비어 있으면 안 되고, 화면은 하나 이상이다', async () => {
+    expect(await errorsOf({ ...validImprovement, summary: ' ' }, ImprovementReportDto)).toContain(
+      'summary',
+    );
+    expect(await errorsOf({ ...validImprovement, locations: [] }, ImprovementReportDto)).toContain(
+      'locations',
+    );
+  });
+
+  it('왜 필요한가요는 길이 상한을 지키고, 버그 전용 필드는 받지 않는다', async () => {
+    expect(
+      await errorsOf({ ...validImprovement, reason: '가'.repeat(2001) }, ImprovementReportDto),
+    ).toContain('reason');
+    expect(
+      await errorsOf({ ...validImprovement, browser: 'Chrome' }, ImprovementReportDto),
+    ).toContain('browser');
+  });
+});
+
+describe('NotionFeedbackController', () => {
   const setup = () => {
     const submit = jest.fn().mockResolvedValue(undefined);
     const uploadImage = jest.fn().mockResolvedValue('fu-1');
-    const controller = new NotionBugReportsController(
-      stub<NotionBugReportService>({ submit, uploadImage }),
+    const controller = new NotionFeedbackController(
+      stub<NotionFeedbackService>({ submit, uploadImage }),
     );
     return { controller, submit, uploadImage };
   };
@@ -79,10 +112,20 @@ describe('NotionBugReportsController', () => {
     buffer: Buffer.from([1, 2, 3]),
   });
 
-  it('접수 본문을 서비스에 넘긴다', async () => {
+  it('버그 제보 본문을 종류와 함께 서비스에 넘긴다', async () => {
     const { controller, submit } = setup();
-    await controller.submit(plainToInstance(BugReportDto, valid));
-    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ summary: '소리가 안 들려요' }));
+    await controller.submitBug(plainToInstance(BugReportDto, valid));
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'bug', summary: '소리가 안 들려요' }),
+    );
+  });
+
+  it('개선 의견 본문을 종류와 함께 서비스에 넘긴다', async () => {
+    const { controller, submit } = setup();
+    await controller.submitImprovement(plainToInstance(ImprovementReportDto, validImprovement));
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'improvement', summary: '다크 모드' }),
+    );
   });
 
   it('이미지를 올리면 업로드 id를 돌려준다', async () => {

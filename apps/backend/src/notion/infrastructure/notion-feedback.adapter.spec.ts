@@ -1,14 +1,22 @@
-import { BugReport } from '@/notion/domain/ports/notion-bug-report.port';
+import { FeedbackIssue } from '@/notion/domain/ports/notion-feedback.port';
 import { stub } from '@/shared-kernel/testing/stub';
 
-import { NotionBugReportAdapter } from './notion-bug-report.adapter';
+import { NotionFeedbackAdapter } from './notion-feedback.adapter';
 import { NotionHttpClient } from './notion-http.client';
 
-const report: BugReport = {
+const report: FeedbackIssue = {
+  kind: 'bug',
   summary: '소리가 안 들려요',
   locations: ['meeting'],
-  steps: [],
   imageUploadIds: ['fu-1'],
+  reportedAt: new Date('2026-10-14T05:30:00.000Z'),
+};
+
+const improvement: FeedbackIssue = {
+  kind: 'improvement',
+  summary: '다크 모드',
+  locations: ['home'],
+  imageUploadIds: [],
   reportedAt: new Date('2026-10-14T05:30:00.000Z'),
 };
 
@@ -26,10 +34,10 @@ const makeClient = () => {
     createFileUpload: jest.fn().mockResolvedValue('fu-9'),
     sendFileUpload: jest.fn().mockResolvedValue(undefined),
   };
-  return { client, adapter: new NotionBugReportAdapter(stub<NotionHttpClient>(client), 'db-bug') };
+  return { client, adapter: new NotionFeedbackAdapter(stub<NotionHttpClient>(client), 'db-bug') };
 };
 
-describe('NotionBugReportAdapter', () => {
+describe('NotionFeedbackAdapter', () => {
   it('버그 이슈를 DB의 data source 아래에 유형=버그로 만든다', async () => {
     const { client, adapter } = makeClient();
     await adapter.createIssue(report);
@@ -44,10 +52,22 @@ describe('NotionBugReportAdapter', () => {
     expect(body.children.some((b: { type: string }) => b.type === 'image')).toBe(true);
   });
 
+  it('개선 의견은 같은 DB에 유형=개선으로 만든다', async () => {
+    const { client, adapter } = makeClient();
+    await adapter.createIssue(improvement);
+
+    const body = client.createPage.mock.calls[0][0];
+    expect(body.parent).toEqual({ type: 'data_source_id', data_source_id: 'ds-1' });
+    expect(body.properties).toEqual({
+      이름: { title: [{ type: 'text', text: { content: '[개선] 다크 모드' } }] },
+      유형: { multi_select: [{ name: '개선' }] },
+    });
+  });
+
   it('data source 와 제목 속성 이름은 한 번만 조회해 재사용한다', async () => {
     const { client, adapter } = makeClient();
     await adapter.createIssue(report);
-    await adapter.createIssue(report);
+    await adapter.createIssue(improvement);
     expect(client.retrieveDatabase).toHaveBeenCalledTimes(1);
     expect(client.retrieveDataSource).toHaveBeenCalledTimes(1);
     expect(client.createPage).toHaveBeenCalledTimes(2);

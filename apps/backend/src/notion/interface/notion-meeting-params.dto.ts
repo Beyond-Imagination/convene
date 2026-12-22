@@ -1,8 +1,9 @@
 import {
-  BUG_REPORT_LIMITS,
-  BUG_REPORT_LOCATIONS,
-  type BugReportLocation,
   type BugReportRequest,
+  FEEDBACK_LIMITS,
+  FEEDBACK_LOCATIONS,
+  type FeedbackLocation,
+  type ImprovementReportRequest,
 } from '@convene/shared-interfaces';
 import {
   ArrayMaxSize,
@@ -30,67 +31,71 @@ export class NotionMeetingParamsDto {
 
 const NOT_BLANK = /\S/;
 
-/** Convene 화면의 버그 리포트 양식. 선택 항목이 많아 상한만 걸고 빈 값은 노션 본문에서 처리한다. */
-export class BugReportDto implements BugReportRequest {
+/** 버그 제보·개선 의견이 같이 받는 칸. 빈 선택 값은 노션 본문에서 처리한다. */
+class FeedbackDto {
   @IsString()
   @Matches(NOT_BLANK)
-  @MaxLength(BUG_REPORT_LIMITS.summaryMax)
+  @MaxLength(FEEDBACK_LIMITS.summaryMax)
   summary!: string;
 
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(BUG_REPORT_LOCATIONS.length)
-  @IsIn(BUG_REPORT_LOCATIONS, { each: true })
-  locations!: BugReportLocation[];
+  @ArrayMaxSize(FEEDBACK_LOCATIONS.length)
+  @IsIn(FEEDBACK_LOCATIONS, { each: true })
+  locations!: FeedbackLocation[];
 
   @IsOptional()
   @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.shortTextMax)
+  @MaxLength(FEEDBACK_LIMITS.shortTextMax)
   otherLocation?: string;
 
+  @IsArray()
+  @ArrayMaxSize(FEEDBACK_LIMITS.imagesMax)
+  @IsUUID('all', { each: true })
+  imageUploadIds!: string[];
+}
+
+/** 사용 환경(meetingCode~language)은 사용자가 아니라 브라우저가 채운다. */
+export class BugReportDto extends FeedbackDto implements BugReportRequest {
   @IsOptional()
   @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.shortTextMax)
+  @MaxLength(FEEDBACK_LIMITS.textMax)
+  reproduce?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(FEEDBACK_LIMITS.shortTextMax)
   meetingCode?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.shortTextMax)
-  occurredAt?: string;
-
-  @IsArray()
-  @ArrayMaxSize(BUG_REPORT_LIMITS.stepsMax)
-  @IsString({ each: true })
-  @MaxLength(BUG_REPORT_LIMITS.textMax, { each: true })
-  steps!: string[];
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.textMax)
-  expected?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.shortTextMax)
+  @MaxLength(FEEDBACK_LIMITS.shortTextMax)
   device?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.shortTextMax)
+  @MaxLength(FEEDBACK_LIMITS.shortTextMax)
   browser?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.shortTextMax)
+  @MaxLength(FEEDBACK_LIMITS.shortTextMax)
   network?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(BUG_REPORT_LIMITS.textMax)
-  notes?: string;
+  @MaxLength(FEEDBACK_LIMITS.shortTextMax)
+  viewport?: string;
 
-  @IsArray()
-  @ArrayMaxSize(BUG_REPORT_LIMITS.imagesMax)
-  @IsUUID('all', { each: true })
-  imageUploadIds!: string[];
+  @IsOptional()
+  @IsString()
+  @MaxLength(FEEDBACK_LIMITS.shortTextMax)
+  language?: string;
+}
+
+export class ImprovementReportDto extends FeedbackDto implements ImprovementReportRequest {
+  @IsOptional()
+  @IsString()
+  @MaxLength(FEEDBACK_LIMITS.textMax)
+  reason?: string;
 }
