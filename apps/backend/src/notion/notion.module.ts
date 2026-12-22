@@ -4,7 +4,7 @@ import { PinoLogger } from 'nestjs-pino';
 import { resolveNotionConfig } from '@/config/notion.config';
 import { resolveCorsOrigins } from '@/config/server.config';
 import { MeetingModule } from '@/meeting/meeting.module';
-import { NotionBugReportService } from '@/notion/application/notion-bug-report.service';
+import { NotionFeedbackService } from '@/notion/application/notion-feedback.service';
 import {
   MEETING_LINK_BASE,
   NotionMeetingProvisioningService,
@@ -12,15 +12,15 @@ import {
 import { NotionPollingScheduler } from '@/notion/application/notion-polling.scheduler';
 import { NotionReportListener } from '@/notion/application/notion-report.listener';
 import { NotionReportPushService } from '@/notion/application/notion-report-push.service';
-import { NOTION_BUG_REPORT } from '@/notion/domain/ports/notion-bug-report.port';
+import { NOTION_FEEDBACK } from '@/notion/domain/ports/notion-feedback.port';
 import { NOTION_ISSUE } from '@/notion/domain/ports/notion-issue.port';
 import { NOTION_REPORT } from '@/notion/domain/ports/notion-report.port';
-import { BugReportRateLimiter } from '@/notion/infrastructure/bug-report-rate-limiter';
-import { NotionBugReportAdapter } from '@/notion/infrastructure/notion-bug-report.adapter';
+import { FeedbackRateLimiter } from '@/notion/infrastructure/feedback-rate-limiter';
+import { NotionFeedbackAdapter } from '@/notion/infrastructure/notion-feedback.adapter';
 import { NotionHttpClient } from '@/notion/infrastructure/notion-http.client';
 import { NotionIssueAdapter } from '@/notion/infrastructure/notion-issue.adapter';
 import { NotionReportAdapter } from '@/notion/infrastructure/notion-report.adapter';
-import { NotionBugReportsController } from '@/notion/interface/notion-bug-reports.controller';
+import { NotionFeedbackController } from '@/notion/interface/notion-feedback.controller';
 import { NotionMeetingsController } from '@/notion/interface/notion-meetings.controller';
 import { NotionSignatureVerifier } from '@/notion/interface/notion-signature';
 import { ReportsModule } from '@/reports/reports.module';
@@ -30,7 +30,7 @@ export const NOTION_CLIENT = Symbol('NOTION_CLIENT');
 
 /**
  * env gate에 따라 조각을 조건부 등록한다(prod-safe): 토큰→provisioning + 회의록 push 코어,
- * +서명 시크릿→즉시 경로 컨트롤러, +DB id→폴링 스케줄러, +버그 리포트 DB id→버그 리포트 접수.
+ * +서명 시크릿→즉시 경로 컨트롤러, +DB id→폴링 스케줄러, +버그 리포트 DB id→버그 제보·개선 의견 접수.
  * register()는 메타데이터 평가 시점 process.env를 읽으므로 운영 env 주입으로만 켜진다.
  */
 @Module({})
@@ -87,13 +87,13 @@ export class NotionModule {
     }
 
     if (bugReportDatabaseId !== null) {
-      providers.push(NotionBugReportService, BugReportRateLimiter, {
-        provide: NOTION_BUG_REPORT,
+      providers.push(NotionFeedbackService, FeedbackRateLimiter, {
+        provide: NOTION_FEEDBACK,
         useFactory: (client: NotionHttpClient) =>
-          new NotionBugReportAdapter(client, bugReportDatabaseId),
+          new NotionFeedbackAdapter(client, bugReportDatabaseId),
         inject: [NOTION_CLIENT],
       });
-      controllers.push(NotionBugReportsController);
+      controllers.push(NotionFeedbackController);
     }
 
     if (databaseIds.length > 0) {
