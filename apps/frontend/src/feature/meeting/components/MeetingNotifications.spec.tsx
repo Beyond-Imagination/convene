@@ -19,7 +19,7 @@ it('채팅 미리보기에서 보기와 닫기를 각각 실행하고 개수 버
     dismiss: vi.fn(),
     openChat: vi.fn(),
   };
-  render(
+  const { container, rerender } = render(
     <MeetingNotificationsContext.Provider value={vm}>
       <MeetingNotifications />
     </MeetingNotificationsContext.Provider>,
@@ -30,6 +30,13 @@ it('채팅 미리보기에서 보기와 닫기를 각각 실행하고 개수 버
   fireEvent.click(screen.getByRole('button', { name: '알림 닫기' }));
   expect(vm.openChat).toHaveBeenCalledOnce();
   expect(vm.dismiss).toHaveBeenCalledOnce();
+
+  rerender(
+    <MeetingNotificationsContext.Provider value={{ ...vm, notice: null }}>
+      <MeetingNotifications />
+    </MeetingNotificationsContext.Provider>,
+  );
+  expect(container).toBeEmptyDOMElement();
 });
 
 it('공유 화면 전체화면 중에는 해당 화면 안에 알림을 표시한다', () => {
