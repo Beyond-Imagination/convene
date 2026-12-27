@@ -281,3 +281,66 @@ describe('useChatScrollViewModel', () => {
     expect(list.scrollTop).toBe(900);
   });
 });
+
+describe('useChatScrollViewModel - 새 채팅 알림', () => {
+  it('닫힌 채팅의 실시간 상대 메시지만 세고 가장 최근 메시지를 알린다', () => {
+    const onUnreadMessage = vi.fn();
+    const onUnreadCountChange = vi.fn();
+    const initialProps: UseChatScrollViewModelParams = {
+      messages: [],
+      arrivals: 0,
+      isOpen: false,
+      myNickname: '나',
+      onUnreadMessage,
+      onUnreadCountChange,
+    };
+    const { result, rerender } = renderHook(useChatScrollViewModel, { initialProps });
+    const first = message('상대', 0);
+    const second = message('상대', 1);
+    rerender({ ...initialProps, messages: [first, second], arrivals: 2 });
+    expect(result.current.unreadCount).toBe(2);
+    expect(onUnreadMessage).toHaveBeenCalledTimes(1);
+    expect(onUnreadMessage).toHaveBeenCalledWith(second);
+    expect(onUnreadCountChange).toHaveBeenLastCalledWith(2);
+    rerender({ ...initialProps, messages: [first, second, message('나', 2)], arrivals: 3 });
+    expect(result.current.unreadCount).toBe(2);
+    expect(onUnreadMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('다른 앱을 보는 중에는 채팅이 열려 있어도 미읽음이며 알림을 눌러야 해제된다', () => {
+    const onUnreadMessage = vi.fn();
+    const initialProps: UseChatScrollViewModelParams = {
+      messages: [],
+      arrivals: 0,
+      isOpen: true,
+      isActive: false,
+      myNickname: '나',
+      onUnreadMessage,
+      readRequest: 0,
+    };
+    const { result, rerender } = renderHook(useChatScrollViewModel, { initialProps });
+    const next = { ...initialProps, messages: [message('상대', 0)], arrivals: 1 };
+    rerender(next);
+    expect(result.current.unreadCount).toBe(1);
+    expect(onUnreadMessage).toHaveBeenCalledTimes(1);
+    rerender({ ...next, isActive: true });
+    expect(result.current.unreadCount).toBe(1);
+    rerender({ ...next, isActive: true, readRequest: 1 });
+    expect(result.current.unreadCount).toBe(0);
+  });
+});
+
+it('다른 앱을 보는 동안 재연결 히스토리를 복원해도 기존 미읽음은 유지한다', () => {
+  const initialProps: UseChatScrollViewModelParams = {
+    messages: [],
+    arrivals: 0,
+    isOpen: true,
+    isActive: false,
+    myNickname: '나',
+  };
+  const { result, rerender } = renderHook(useChatScrollViewModel, { initialProps });
+  rerender({ ...initialProps, messages: [message('상대', 0)], arrivals: 1 });
+  expect(result.current.unreadCount).toBe(1);
+  rerender({ ...initialProps, messages: [message('상대', 0), message('상대', 1)], arrivals: 1 });
+  expect(result.current.unreadCount).toBe(1);
+});

@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 
 import { useMeetingGuideStore } from '@/shared/stores/meeting-guide.store';
+import { useNotificationPreferencesStore } from '@/shared/stores/notification-preferences.store';
 import { type ThemePreference, useThemeStore } from '@/shared/stores/theme.store';
 import { useVideoQualityStore, type VideoQuality } from '@/shared/stores/video-quality.store';
 
@@ -14,6 +15,8 @@ export interface UseSettingsViewModel {
   readonly setMeetingGuide: (show: boolean) => void;
   readonly videoQuality: VideoQuality;
   readonly setVideoQuality: (quality: VideoQuality) => void;
+  readonly entryNotifications: boolean;
+  readonly setEntryNotifications: (enabled: boolean) => void;
 }
 
 /** 설정 페이지와 회의 중 설정 모달이 함께 쓴다. */
@@ -28,12 +31,24 @@ export function useSettingsViewModel(): UseSettingsViewModel {
   const videoQuality = useVideoQualityStore((s) => s.quality);
   const setVideoQuality = useVideoQualityStore((s) => s.setQuality);
   const hydrateVideoQuality = useVideoQualityStore((s) => s.hydrate);
+  const entryNotifications = useNotificationPreferencesStore((s) => s.entryNotifications);
+  const setEntryNotifications = useNotificationPreferencesStore((s) => s.setEntryNotifications);
 
   useEffect(() => {
     hydrate();
     hydrateGuide();
     hydrateVideoQuality();
+    useNotificationPreferencesStore.getState().hydrate();
   }, [hydrate, hydrateGuide, hydrateVideoQuality]);
 
-  return { theme, setTheme, meetingGuide, setMeetingGuide, videoQuality, setVideoQuality };
+  return {
+    theme,
+    setTheme,
+    meetingGuide,
+    setMeetingGuide,
+    videoQuality,
+    setVideoQuality,
+    entryNotifications,
+    setEntryNotifications,
+  };
 }

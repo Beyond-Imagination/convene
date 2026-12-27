@@ -267,6 +267,37 @@ describe('채팅 상태는 비디오 트리와 끊겨 있다', () => {
     expect(videoTileRenders).toHaveBeenCalledTimes(TILE_COUNT);
   });
 
+  it('입장 알림이 떠도 영상 영역을 다시 그리지 않는다', () => {
+    renderPage();
+    videoStageRenders.mockClear();
+    act(() => {
+      socketHandlers.get(MEETING_WS_EVENTS.PARTICIPANT_JOINED)?.({
+        participantId: 'new',
+        nickname: '지은',
+        joinedAt: '2026-12-13T09:00:00Z',
+      });
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('지은님이 입장했습니다');
+    expect(videoStageRenders).not.toHaveBeenCalled();
+  });
+
+  it('채팅 알림을 눌러 열면 전체 메시지를 보고 미읽음 표시를 해제한다', () => {
+    renderPage();
+    act(() => screen.getByRole('button', { name: '채팅' }).click());
+    act(() => {
+      socketHandlers.get(MEETING_WS_EVENTS.CHAT_POSTED)?.({
+        nickname: '민준',
+        text: '가'.repeat(21),
+        sentAt: '2026-12-13T09:00:00Z',
+      } satisfies ChatPostedBroadcast);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(`민준: ${'가'.repeat(20)}...`);
+    act(() => screen.getByRole('button', { name: '보기' }).click());
+    expect(screen.getByTestId('chat-message')).toHaveTextContent('가'.repeat(21));
+    expect(screen.queryByRole('button', { name: /채팅.*새 메시지/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('채팅 입력은 비디오 타일을 다시 그리지 않는다', () => {
     const { input } = renderPage();
     videoTileRenders.mockClear();
