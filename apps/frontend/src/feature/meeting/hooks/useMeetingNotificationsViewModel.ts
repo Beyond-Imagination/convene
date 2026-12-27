@@ -6,7 +6,15 @@ import {
   type ParticipantJoinedBroadcast,
   type ParticipantLeftBroadcast,
 } from '@convene/shared-interfaces';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { Socket } from 'socket.io-client';
 
 import { useNotificationPreferencesStore } from '@/shared/stores/notification-preferences.store';
@@ -246,18 +254,34 @@ export function useMeetingNotificationsViewModel(
   }, [notice, fullscreenTarget, setInteraction]);
   useEffect(() => clearTimers, [clearTimers]);
 
-  return {
-    notice,
-    isClosing,
-    isActive,
-    unreadCount,
-    readRequest,
-    fullscreenTarget,
-    notifyChat,
-    setUnreadCount,
-    setNoticeElement,
-    setInteraction,
-    dismiss,
-    openChat,
-  };
+  return useMemo(
+    () => ({
+      notice,
+      isClosing,
+      isActive,
+      unreadCount,
+      readRequest,
+      fullscreenTarget,
+      notifyChat,
+      setUnreadCount,
+      setNoticeElement,
+      setInteraction,
+      dismiss,
+      openChat,
+    }),
+    [
+      notice,
+      isClosing,
+      isActive,
+      unreadCount,
+      readRequest,
+      fullscreenTarget,
+      notifyChat,
+      setUnreadCount,
+      setNoticeElement,
+      setInteraction,
+      dismiss,
+      openChat,
+    ],
+  );
 }

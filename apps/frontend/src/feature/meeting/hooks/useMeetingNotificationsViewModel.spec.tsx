@@ -32,6 +32,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('알림 상태가 바뀔 때만 ViewModel 값을 갱신한다', () => {
+  const { result, rerender, joined } = setup();
+  const initial = result.current;
+  rerender();
+  expect(result.current).toBe(initial);
+
+  joined('p1', '지은');
+  const withNotice = result.current;
+  expect(withNotice).not.toBe(initial);
+  expect(withNotice.notice).toEqual({ kind: 'join', nickname: '지은' });
+  rerender();
+  expect(result.current).toBe(withNotice);
+});
+
 it('입장 팝업은 마지막 이백 밀리초 동안 페이드아웃하고 세 초 뒤 닫힌다', () => {
   const { result, joined } = setup();
   joined('p1', '지은');
