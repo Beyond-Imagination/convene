@@ -20,6 +20,8 @@ export type MeetingNotice =
   | { readonly kind: 'join'; readonly nickname: string }
   | { readonly kind: 'chat'; readonly text: string };
 
+type NoticeInteraction = 'hover' | 'focus';
+
 export interface MeetingNotificationsParams {
   readonly socket: Pick<Socket, 'on' | 'off'> | null;
   readonly selfParticipantId?: string | null;
@@ -36,6 +38,8 @@ export interface MeetingNotificationsViewModel {
   readonly fullscreenTarget: Element | null;
   readonly notifyChat: (message: ChatPostedBroadcast) => void;
   readonly setUnreadCount: (count: number) => void;
+  readonly setNoticeElement: (element: HTMLDivElement | null) => void;
+  readonly setInteraction: (interaction: NoticeInteraction, active: boolean) => void;
   readonly dismiss: () => void;
   readonly openChat: () => void;
 }
@@ -76,24 +80,76 @@ export function useMeetingNotificationsViewModel(
   const activeRef = useRef(true);
   const knownParticipants = useRef(new Set(participants.map((p) => p.participantId)));
   const noticeRef = useRef<MeetingNotice | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noticeElementRef = useRef<HTMLDivElement | null>(null);
+  const interactionRef = useRef({ hover: false, focus: false });
+  const autoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeTimerRef = useRef<{ id: ReturnType<typeof setTimeout>; automatic: boolean } | null>(
+    null,
+  );
   const entryNotifications = useNotificationPreferencesStore((s) => s.entryNotifications);
-  const hide = useCallback(() => {
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
-    if (fadeTimerRef.current !== null) clearTimeout(fadeTimerRef.current);
-    timerRef.current = null;
+  const clearAutoDismiss = useCallback(() => {
+    if (autoDismissTimerRef.current !== null) clearTimeout(autoDismissTimerRef.current);
+    autoDismissTimerRef.current = null;
+  }, []);
+  const clearTimers = useCallback(() => {
+    clearAutoDismiss();
+    if (fadeTimerRef.current !== null) clearTimeout(fadeTimerRef.current.id);
     fadeTimerRef.current = null;
+  }, [clearAutoDismiss]);
+  const hide = useCallback(() => {
+    clearTimers();
     noticeRef.current = null;
     setNotice(null);
     setClosing(false);
-  }, []);
+  }, [clearTimers]);
+  const startDismiss = useCallback(
+    (automatic: boolean) => {
+      if (noticeRef.current === null || fadeTimerRef.current !== null) return;
+      clearAutoDismiss();
+      setClosing(true);
+      fadeTimerRef.current = { id: setTimeout(hide, NOTICE_FADE_MS), automatic };
+    },
+    [clearAutoDismiss, hide],
+  );
   const dismiss = useCallback(() => {
-    if (noticeRef.current === null || fadeTimerRef.current !== null) return;
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
-    setClosing(true);
-    fadeTimerRef.current = setTimeout(hide, NOTICE_FADE_MS);
-  }, [hide]);
+    startDismiss(false);
+  }, [startDismiss]);
+  const scheduleAutoDismiss = useCallback(() => {
+    const { hover, focus } = interactionRef.current;
+    if (noticeRef.current === null || hover || focus || fadeTimerRef.current !== null) return;
+    autoDismissTimerRef.current = setTimeout(
+      () => startDismiss(true),
+      NOTICE_DURATION_MS - NOTICE_FADE_MS,
+    );
+  }, [startDismiss]);
+  const setInteraction = useCallback(
+    (interaction: NoticeInteraction, active: boolean) => {
+      const interactions = interactionRef.current;
+      if (interactions[interaction] === active) return;
+      interactions[interaction] = active;
+      if (!interactions.hover && !interactions.focus) {
+        scheduleAutoDismiss();
+        return;
+      }
+      clearAutoDismiss();
+      if (fadeTimerRef.current?.automatic) {
+        clearTimeout(fadeTimerRef.current.id);
+        fadeTimerRef.current = null;
+        setClosing(false);
+      }
+    },
+    [clearAutoDismiss, scheduleAutoDismiss],
+  );
+  const setNoticeElement = useCallback(
+    (element: HTMLDivElement | null) => {
+      noticeElementRef.current = element;
+      if (element === null) {
+        setInteraction('hover', false);
+        setInteraction('focus', false);
+      }
+    },
+    [setInteraction],
+  );
   const openChat = useCallback(() => {
     hide();
     updateUnreadCount(0);
@@ -117,9 +173,9 @@ export function useMeetingNotificationsViewModel(
       hide();
       noticeRef.current = next;
       setNotice(next);
-      timerRef.current = setTimeout(dismiss, NOTICE_DURATION_MS - NOTICE_FADE_MS);
+      scheduleAutoDismiss();
     },
-    [dismiss, hide],
+    [hide, scheduleAutoDismiss],
   );
   const notifyChat = useCallback(
     (message: ChatPostedBroadcast) => {
@@ -184,13 +240,11 @@ export function useMeetingNotificationsViewModel(
   useEffect(() => {
     if (!entryNotifications && noticeRef.current?.kind === 'join') dismiss();
   }, [entryNotifications, dismiss]);
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-      if (fadeTimerRef.current !== null) clearTimeout(fadeTimerRef.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    // 새 알림이 포커스된 버튼을 제거하면 blur가 발생하지 않을 수 있다.
+    if (!noticeElementRef.current?.contains(document.activeElement)) setInteraction('focus', false);
+  }, [notice, fullscreenTarget, setInteraction]);
+  useEffect(() => clearTimers, [clearTimers]);
 
   return {
     notice,
@@ -201,6 +255,8 @@ export function useMeetingNotificationsViewModel(
     fullscreenTarget,
     notifyChat,
     setUnreadCount,
+    setNoticeElement,
+    setInteraction,
     dismiss,
     openChat,
   };

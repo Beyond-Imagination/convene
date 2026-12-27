@@ -45,6 +45,22 @@ it('입장 팝업은 마지막 이백 밀리초 동안 페이드아웃하고 세
   expect(result.current.notice).toBeNull();
 });
 
+it('자동 페이드아웃 중 포커스가 들어오면 알림을 유지하고 닫기 동작은 실행한다', () => {
+  const { result, joined } = setup();
+  joined('p1', '지은');
+  act(() => vi.advanceTimersByTime(2800));
+  expect(result.current.isClosing).toBe(true);
+
+  act(() => result.current.setInteraction('focus', true));
+  act(() => vi.advanceTimersByTime(3000));
+  expect(result.current.isClosing).toBe(false);
+  expect(result.current.notice?.kind).toBe('join');
+
+  act(() => result.current.dismiss());
+  act(() => vi.advanceTimersByTime(200));
+  expect(result.current.notice).toBeNull();
+});
+
 it('본인 입장과 같은 참가자의 중복 입장은 알리지 않는다', () => {
   const { result, joined } = setup();
   joined('me', '나');

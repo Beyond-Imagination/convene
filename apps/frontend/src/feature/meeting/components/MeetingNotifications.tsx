@@ -60,11 +60,22 @@ export function MeetingNotifications() {
       className={`pointer-events-none absolute inset-x-0 flex justify-center px-4 ${vm.fullscreenTarget === null ? 'top-full z-40 mt-2' : 'top-3 z-50'}`}
     >
       <div
+        ref={vm.setNoticeElement}
         role="status"
         aria-live="polite"
         aria-atomic="true"
         data-kind={notice.kind}
         data-closing={vm.isClosing}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== 'touch') vm.setInteraction('hover', true);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== 'touch') vm.setInteraction('hover', false);
+        }}
+        onFocus={() => vm.setInteraction('focus', true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) vm.setInteraction('focus', false);
+        }}
         className={`border-border bg-surface text-text relative z-10 grid max-w-full items-center rounded-full border py-1.5 pl-3 pr-[7px] shadow-[0_4px_14px_rgba(0,0,0,0.08)] ${vm.isClosing ? 'pointer-events-none opacity-0 transition-opacity duration-200 ease-out motion-reduce:transition-none' : 'pointer-events-auto opacity-100'} ${isEntry ? 'w-auto grid-cols-[24px_minmax(0,1fr)_24px] gap-1' : 'w-[340px] grid-cols-[18px_minmax(0,1fr)_auto_28px] gap-2'}`}
       >
         <span className="text-accent-on grid h-6 place-items-center">
