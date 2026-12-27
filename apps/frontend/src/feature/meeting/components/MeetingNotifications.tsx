@@ -65,7 +65,7 @@ export function MeetingNotifications() {
         aria-atomic="true"
         data-kind={notice.kind}
         data-closing={vm.isClosing}
-        className={`border-border bg-surface text-text relative z-10 grid max-w-full items-center rounded-full border py-1.5 pl-3 pr-[7px] shadow-[0_4px_14px_rgba(0,0,0,0.08)] ${vm.isClosing ? 'pointer-events-none opacity-0 transition-opacity duration-200 ease-out motion-reduce:transition-none' : 'pointer-events-auto opacity-100'} ${isEntry ? 'w-[200px] grid-cols-[24px_minmax(0,1fr)_24px] gap-1' : 'w-[340px] grid-cols-[18px_minmax(0,1fr)_auto_28px] gap-2'}`}
+        className={`border-border bg-surface text-text relative z-10 grid max-w-full items-center rounded-full border py-1.5 pl-3 pr-[7px] shadow-[0_4px_14px_rgba(0,0,0,0.08)] ${vm.isClosing ? 'pointer-events-none opacity-0 transition-opacity duration-200 ease-out motion-reduce:transition-none' : 'pointer-events-auto opacity-100'} ${isEntry ? 'w-auto grid-cols-[24px_minmax(0,1fr)_24px] gap-1' : 'w-[340px] grid-cols-[18px_minmax(0,1fr)_auto_28px] gap-2'}`}
       >
         <span className="text-accent-on grid h-6 place-items-center">
           {isEntry ? (
@@ -74,20 +74,27 @@ export function MeetingNotifications() {
             <ChatIcon className="h-[18px] w-[18px]" />
           )}
         </span>
-        <span
-          className={`truncate text-center ${isEntry ? 'text-xs' : 'text-[13px]'}`}
-          aria-label={notice.text}
-        >
-          {notice.text}
-        </span>
-        {!isEntry && (
-          <button
-            type="button"
-            onClick={vm.openChat}
-            className="text-accent-on min-h-8 text-[13px] font-semibold"
-          >
-            보기
-          </button>
+        {isEntry ? (
+          <span className="flex min-w-0 justify-center text-xs">
+            <span className="truncate">{notice.nickname}</span>
+            <span className="shrink-0 whitespace-nowrap">님이 입장했습니다</span>
+          </span>
+        ) : (
+          <>
+            <span
+              className="truncate text-center text-[13px]"
+              aria-label={notice.text}
+            >
+              {notice.text}
+            </span>
+            <button
+              type="button"
+              onClick={vm.openChat}
+              className="text-accent-on min-h-8 text-[13px] font-semibold"
+            >
+              보기
+            </button>
+          </>
         )}
         <button
           type="button"

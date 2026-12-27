@@ -42,8 +42,9 @@ it('채팅 미리보기에서 보기와 닫기를 각각 실행하고 개수 버
 it('공유 화면 전체화면 중에는 해당 화면 안에 알림을 표시한다', () => {
   const target = document.createElement('div');
   document.body.append(target);
+  const nickname = '가'.repeat(30);
   const vm: MeetingNotificationsViewModel = {
-    notice: { kind: 'join', text: '지은님이 입장했습니다' },
+    notice: { kind: 'join', nickname },
     isClosing: false,
     isActive: true,
     unreadCount: 0,
@@ -59,7 +60,11 @@ it('공유 화면 전체화면 중에는 해당 화면 안에 알림을 표시�
       <MeetingNotifications />
     </MeetingNotificationsContext.Provider>,
   );
-  expect(target).toContainElement(screen.getByRole('status'));
+  const notice = screen.getByRole('status');
+  expect(target).toContainElement(notice);
+  expect(notice).toHaveTextContent(`${nickname}님이 입장했습니다`);
+  expect(screen.getByText(nickname)).toHaveClass('truncate');
+  expect(screen.getByText('님이 입장했습니다')).toHaveClass('shrink-0');
   unmount();
   expect(target).toBeEmptyDOMElement();
   target.remove();

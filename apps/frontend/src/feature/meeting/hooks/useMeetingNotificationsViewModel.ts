@@ -16,10 +16,9 @@ const NOTICE_FADE_MS = 200;
 const PREVIEW_LENGTH = 20;
 const NO_PARTICIPANTS: ReadonlyArray<{ participantId: string }> = [];
 
-export interface MeetingNotice {
-  readonly kind: 'join' | 'chat';
-  readonly text: string;
-}
+export type MeetingNotice =
+  | { readonly kind: 'join'; readonly nickname: string }
+  | { readonly kind: 'chat'; readonly text: string };
 
 export interface MeetingNotificationsParams {
   readonly socket: Pick<Socket, 'on' | 'off'> | null;
@@ -169,7 +168,7 @@ export function useMeetingNotificationsViewModel(
         return;
       knownParticipants.current.add(participant.participantId);
       if (activeRef.current && useNotificationPreferencesStore.getState().entryNotifications) {
-        show({ kind: 'join', text: `${participant.nickname}님이 입장했습니다` });
+        show({ kind: 'join', nickname: participant.nickname });
       }
     };
     const left = (participant: ParticipantLeftBroadcast) => {
