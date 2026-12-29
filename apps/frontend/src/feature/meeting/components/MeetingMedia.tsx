@@ -3,6 +3,11 @@
 import { memo, useMemo, useRef } from 'react';
 
 import { MicOffIcon, VideoOffIcon } from '@/feature/meeting/components/icons';
+import {
+  type AudioPlaybackEvent,
+  type ReportAudioPlayback,
+  useAudioPlaybackGuard,
+} from '@/feature/meeting/hooks/useAudioPlaybackGuard';
 import { useMediaElementBinding } from '@/feature/meeting/hooks/useMediaElementBinding';
 import type { RemoteMediaEntry } from '@/feature/meeting/hooks/useMediasoupViewModel';
 import {
@@ -238,13 +243,22 @@ export const ScreenTile = memo(function ScreenTile({
 
 /** memo: 재생 중인 `<audio>`는 track 이 그대로면 건드리지 않는다. */
 const RemoteAudioEntry = memo(function RemoteAudioEntry({
+  producerId,
   track,
+  onPlayback,
 }: {
+  readonly producerId: string;
   readonly track: MediaStreamTrack;
+  readonly onPlayback?: ReportAudioPlayback;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const stream = useMemo(() => new MediaStream([track]), [track]);
   useMediaElementBinding({ ref: audioRef, stream });
+  useAudioPlaybackGuard({
+    ref: audioRef,
+    stream,
+    onEvent: (event: AudioPlaybackEvent) => onPlayback?.(producerId, event),
+  });
   return (
     <audio
       ref={audioRef}
@@ -256,13 +270,15 @@ const RemoteAudioEntry = memo(function RemoteAudioEntry({
 
 export interface RemoteAudioPlayerProps {
   readonly remoteMedia: ReadonlyArray<RemoteMediaEntry>;
+  /** 재생이 막히거나 복구됐을 때 부른다. */
+  readonly onPlayback?: ReportAudioPlayback;
 }
 
 /**
  * 원격 참가자들의 audio 트랙을 별도 `<audio>` 요소로 재생하는 dumb 컴포넌트.
  * 비디오 타일과 분리해야 카메라를 꺼도 소리가 끊기지 않는다.
  */
-export function RemoteAudioPlayer({ remoteMedia }: RemoteAudioPlayerProps) {
+export function RemoteAudioPlayer({ remoteMedia, onPlayback }: RemoteAudioPlayerProps) {
   const audioEntries = useMemo(() => remoteMedia.filter((m) => m.kind === 'audio'), [remoteMedia]);
   return (
     <div
@@ -273,7 +289,9 @@ export function RemoteAudioPlayer({ remoteMedia }: RemoteAudioPlayerProps) {
       {audioEntries.map((entry) => (
         <RemoteAudioEntry
           key={entry.consumerId}
+          producerId={entry.producerId}
           track={entry.track}
+          onPlayback={onPlayback}
         />
       ))}
     </div>

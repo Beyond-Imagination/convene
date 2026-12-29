@@ -1,4 +1,12 @@
 import {
+  AUDIO_PLAYBACK_ERROR_NAMES,
+  AUDIO_PLAYBACK_ISSUES,
+  AUDIO_PLAYBACK_OUTCOMES,
+  type AudioPlaybackErrorName,
+  type AudioPlaybackIssue,
+  type AudioPlaybackOutcome,
+  CLIENT_PLATFORMS,
+  type ClientPlatform,
   type CloseProducerRequest,
   type ConnectTransportRequest,
   type ConsumeRequest,
@@ -8,6 +16,7 @@ import {
   MEDIA_TYPES,
   type MediaType,
   type ProduceRequest,
+  type ReportAudioPlaybackRequest,
   type RestartIceRequest,
   type ResumeConsumerRequest,
   type SetConsumerPreferenceRequest,
@@ -137,6 +146,30 @@ export class CloseProducerDto extends MeetingScopedDto implements CloseProducerR
   @IsString()
   @MaxLength(ID_MAX)
   producerId!: string;
+}
+
+export class ReportAudioPlaybackDto extends MeetingScopedDto implements ReportAudioPlaybackRequest {
+  @IsString()
+  @MaxLength(ID_MAX)
+  producerId!: string;
+
+  @IsIn(AUDIO_PLAYBACK_ISSUES as unknown as string[])
+  issue!: AudioPlaybackIssue;
+
+  @IsIn(AUDIO_PLAYBACK_OUTCOMES as unknown as string[])
+  outcome!: AudioPlaybackOutcome;
+
+  @IsIn(CLIENT_PLATFORMS as unknown as string[])
+  platform!: ClientPlatform;
+
+  @IsOptional()
+  @IsIn(AUDIO_PLAYBACK_ERROR_NAMES as unknown as string[])
+  errorName?: AudioPlaybackErrorName;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  msSinceMicToggle?: number;
 }
 
 export class RestartIceDto extends MeetingScopedDto implements RestartIceRequest {

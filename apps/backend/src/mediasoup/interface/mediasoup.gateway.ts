@@ -34,6 +34,7 @@ import {
   GetRtpCapabilitiesDto,
   ListProducersDto,
   ProduceDto,
+  ReportAudioPlaybackDto,
   RestartIceDto,
   ResumeConsumerDto,
   SetConsumerPreferenceDto,
@@ -150,7 +151,10 @@ export class MediasoupGateway {
       );
       return res;
     } catch (err) {
-      this.logger.error({ participantId: this.participantIdOf(client), kind: dto.kind, err }, 'produce failed');
+      this.logger.error(
+        { participantId: this.participantIdOf(client), kind: dto.kind, err },
+        'produce failed',
+      );
       throw err;
     }
   }
@@ -169,7 +173,11 @@ export class MediasoupGateway {
         rtpCapabilities: dto.rtpCapabilities,
       });
       this.logger.info(
-        { participantId: this.participantIdOf(client), producerId: dto.producerId, consumerId: res.id },
+        {
+          participantId: this.participantIdOf(client),
+          producerId: dto.producerId,
+          consumerId: res.id,
+        },
         'consume completed',
       );
       return res;
@@ -188,12 +196,22 @@ export class MediasoupGateway {
     @ConnectedSocket() client: Socket,
   ): Promise<{ ok: true }> {
     // Promise<void> 회피 — handleConnectTransport 주석 참조.
-    await this.service.resumeConsumer({
-      meetingCode: dto.code,
-      participantId: this.participantIdOf(client),
-      consumerId: dto.consumerId,
-    });
-    return { ok: true };
+    const participantId = this.participantIdOf(client);
+    try {
+      await this.service.resumeConsumer({
+        meetingCode: dto.code,
+        participantId,
+        consumerId: dto.consumerId,
+      });
+      this.logger.info({ participantId, consumerId: dto.consumerId }, 'resumeConsumer completed');
+      return { ok: true };
+    } catch (err) {
+      this.logger.error(
+        { participantId, consumerId: dto.consumerId, err },
+        'resumeConsumer failed',
+      );
+      throw err;
+    }
   }
 
   @SubscribeMessage(MEDIASOUP_WS_EVENTS.SET_CONSUMER_PREFERENCE)
@@ -256,6 +274,10 @@ export class MediasoupGateway {
       participantId: this.participantIdOf(client),
       producerId: dto.producerId,
     });
+    this.logger.info(
+      { participantId: this.participantIdOf(client), producerId: dto.producerId },
+      'closeProducer completed',
+    );
     // 같은 회의의 다른 참가자에게 producer 종료를 알린다(본인은 이미 닫음).
     const broadcast: ProducerClosedBroadcast = { producerId: dto.producerId };
     this.server
@@ -263,6 +285,17 @@ export class MediasoupGateway {
       .except(this.participantIdOf(client))
       .emit(MEDIASOUP_WS_EVENTS.PRODUCER_CLOSED, broadcast);
     return { ok: true };
+  }
+
+  @SubscribeMessage(MEDIASOUP_WS_EVENTS.REPORT_AUDIO_PLAYBACK)
+  handleReportAudioPlayback(
+    @MessageBody() dto: ReportAudioPlaybackDto,
+    @ConnectedSocket() client: Socket,
+  ): void {
+    const { code: meetingCode, ...report } = dto;
+    const fields = { meetingCode, participantId: this.participantIdOf(client), ...report };
+    if (dto.outcome === 'recovered') this.logger.info(fields, 'audio playback recovered');
+    else this.logger.warn(fields, 'audio playback blocked');
   }
 
   @SubscribeMessage(MEDIASOUP_WS_EVENTS.RESTART_ICE)

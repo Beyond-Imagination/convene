@@ -92,11 +92,18 @@ class FakeTransport {
       id: string;
       producerId: string;
       kind: 'audio' | 'video';
-    }): Promise<{ id: string; producerId: string; kind: string; track: FakeTrack }> => ({
+    }): Promise<{
+      id: string;
+      producerId: string;
+      kind: string;
+      track: FakeTrack;
+      close: ReturnType<typeof vi.fn>;
+    }> => ({
       id: opts.id,
       producerId: opts.producerId,
       kind: opts.kind,
       track: new FakeTrack(opts.kind),
+      close: vi.fn(),
     }),
   );
 
@@ -517,6 +524,89 @@ describe('useMediasoupViewModel.remoteConsume', () => {
     await waitFor(() => expect(result.current.remoteMedia).toHaveLength(0));
     // 떠난 사람의 screen이 사라졌으니 제약이 풀린다.
     expect(result.current.isRemoteSharingScreen).toBe(false);
+  });
+
+  const audioProducer = { producerId: 'pr-audio-1', peerId: 'pa', kind: 'audio', source: 'audio' };
+
+  const mountReady = async (socket: FakeSocket) => {
+    const view = renderMediasoup(socket);
+    await waitFor(() => expect(view.result.current.status).toBe('ready'));
+    const recv = fakeDevice.createRecvTransport.mock.results[0].value as FakeTransport;
+    return { ...view, recv };
+  };
+
+  const countRpc = (socket: FakeSocket, event: string): number =>
+    socket.emitWithAck.mock.calls.filter((c) => c[0] === event).length;
+
+  it.each([
+    [MEDIASOUP_WS_EVENTS.PRODUCER_CLOSED, { producerId: 'pr-audio-1' }],
+    [MEDIASOUP_WS_EVENTS.CONSUMER_CLOSED, { consumerId: 'c-pr-audio-1' }],
+    [MEETING_WS_EVENTS.PARTICIPANT_LEFT, { participantId: 'pa' }],
+  ])('%s 수신 시 브라우저 쪽 consumer도 닫는다', async (event, payload) => {
+    const socket = new FakeSocket();
+    setupSocketAcks(socket);
+    const { result, recv } = await mountReady(socket);
+    act(() => captureSocketListener(socket, MEDIASOUP_WS_EVENTS.NEW_PRODUCER)(audioProducer));
+    await waitFor(() => expect(result.current.remoteMedia).toHaveLength(1));
+    const consumer = await recv.consume.mock.results[0].value;
+    act(() => captureSocketListener(socket, event)(payload));
+    expect(consumer.close).toHaveBeenCalledTimes(1);
+    expect(result.current.remoteMedia).toHaveLength(0);
+  });
+
+  it.each([
+    [MEDIASOUP_WS_EVENTS.PRODUCER_CLOSED, { producerId: 'pr-audio-1' }],
+    [MEETING_WS_EVENTS.PARTICIPANT_LEFT, { participantId: 'pa' }],
+  ])('연결하는 도중 %s가 오면 꺼진 마이크를 켜진 것처럼 남기지 않는다', async (event, payload) => {
+    const socket = new FakeSocket();
+    setupSocketAcks(socket);
+    const { result, recv } = await mountReady(socket);
+    let release!: () => void;
+    const original = recv.consume.getMockImplementation()!;
+    recv.consume.mockImplementationOnce(async (opts) => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return original(opts);
+    });
+    act(() => captureSocketListener(socket, MEDIASOUP_WS_EVENTS.NEW_PRODUCER)(audioProducer));
+    await waitFor(() => expect(recv.consume).toHaveBeenCalled());
+    act(() => captureSocketListener(socket, event)(payload));
+    await act(async () => release());
+    const consumer = await recv.consume.mock.results[0].value;
+    await waitFor(() => expect(consumer.close).toHaveBeenCalled());
+    expect(result.current.remoteMedia).toHaveLength(0);
+  });
+
+  it('수신 재개가 실패하면 다시 시도해 그 사람만 안 들리는 상태로 남기지 않는다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const socket = new FakeSocket();
+    setupSocketAcks(socket);
+    const { result } = await mountReady(socket);
+    const ack = socket.emitWithAck.getMockImplementation()!;
+    let failed = false;
+    socket.emitWithAck.mockImplementation(async (event: string, payload: unknown) => {
+      if (event === MEDIASOUP_WS_EVENTS.RESUME_CONSUMER && !failed) {
+        failed = true;
+        throw new Error('timeout');
+      }
+      return ack(event, payload);
+    });
+    act(() => captureSocketListener(socket, MEDIASOUP_WS_EVENTS.NEW_PRODUCER)(audioProducer));
+    await waitFor(() => expect(result.current.remoteMedia).toHaveLength(1), { timeout: 4000 });
+  });
+
+  it('같은 producer를 동시에 두 번 통보받아도 consume은 한 번만 요청한다', async () => {
+    const socket = new FakeSocket();
+    setupSocketAcks(socket);
+    const { result } = await mountReady(socket);
+    const onNewProducer = captureSocketListener(socket, MEDIASOUP_WS_EVENTS.NEW_PRODUCER);
+    act(() => {
+      onNewProducer(audioProducer);
+      onNewProducer(audioProducer);
+    });
+    await waitFor(() => expect(result.current.remoteMedia).toHaveLength(1));
+    expect(countRpc(socket, MEDIASOUP_WS_EVENTS.CONSUME)).toBe(1);
   });
 
   it('unmount 시 PARTICIPANT_LEFT 핸들러도 socket.off로 해제된다', async () => {

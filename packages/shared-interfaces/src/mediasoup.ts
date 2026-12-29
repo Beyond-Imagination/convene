@@ -33,6 +33,8 @@ export const MEDIASOUP_WS_EVENTS = {
   CLOSE_PRODUCER: 'mediasoup:closeProducer',
   /** 경로가 바뀐 재연결(WiFi↔LTE, NAT rebind)에서 producer·consumer를 보존한 채 연결만 복구한다. */
   RESTART_ICE: 'mediasoup:restartIce',
+  /** 상대 음성이 재생되지 않은 상황과 복구 결과. 응답 없는 단방향 보고다. */
+  REPORT_AUDIO_PLAYBACK: 'mediasoup:reportAudioPlayback',
   NEW_PRODUCER: 'mediasoup:newProducer',
   PRODUCER_CLOSED: 'mediasoup:producerClosed',
   CONSUMER_CLOSED: 'mediasoup:consumerClosed',
@@ -163,6 +165,31 @@ export interface ToggleProducerResponse {
 export interface CloseProducerRequest {
   code: string;
   producerId: string;
+}
+
+/** rejected: 브라우저가 재생을 거부 · paused: 재생이 멈춤 · stalled: 재생 중인데 위치가 안 움직임. */
+export const AUDIO_PLAYBACK_ISSUES = ['rejected', 'paused', 'stalled'] as const;
+export type AudioPlaybackIssue = (typeof AUDIO_PLAYBACK_ISSUES)[number];
+
+export const AUDIO_PLAYBACK_OUTCOMES = ['detected', 'recovered'] as const;
+export type AudioPlaybackOutcome = (typeof AUDIO_PLAYBACK_OUTCOMES)[number];
+
+export const AUDIO_PLAYBACK_ERROR_NAMES = ['NotAllowedError', 'AbortError', 'other'] as const;
+export type AudioPlaybackErrorName = (typeof AUDIO_PLAYBACK_ERROR_NAMES)[number];
+
+export const CLIENT_PLATFORMS = ['ios', 'android', 'desktop'] as const;
+export type ClientPlatform = (typeof CLIENT_PLATFORMS)[number];
+
+/** 서버 로그로 남으므로 닉네임·기기 이름·User-Agent 원문은 싣지 않는다. */
+export interface ReportAudioPlaybackRequest {
+  code: string;
+  /** 들리지 않은 상대의 producer. */
+  producerId: string;
+  issue: AudioPlaybackIssue;
+  outcome: AudioPlaybackOutcome;
+  platform: ClientPlatform;
+  errorName?: AudioPlaybackErrorName;
+  msSinceMicToggle?: number;
 }
 
 // ---------- server → client: 브로드캐스트 ----------

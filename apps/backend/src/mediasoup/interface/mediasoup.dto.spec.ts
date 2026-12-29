@@ -7,6 +7,7 @@ import {
   CreateTransportDto,
   GetRtpCapabilitiesDto,
   ProduceDto,
+  ReportAudioPlaybackDto,
   ResumeConsumerDto,
   SetConsumerPreferenceDto,
   ToggleProducerDto,
@@ -216,6 +217,36 @@ describe('CloseProducerDto', () => {
     await expect(run(CloseProducerDto, { code, producerId: 'x'.repeat(65) })).rejects.toThrow(
       /producerId/i,
     );
+  });
+});
+
+describe('ReportAudioPlaybackDto', () => {
+  const valid = {
+    code,
+    producerId: 'p-1',
+    issue: 'rejected',
+    outcome: 'detected',
+    platform: 'ios',
+    errorName: 'NotAllowedError',
+    msSinceMicToggle: 1500,
+  };
+
+  it('정상 통과 (선택 필드는 생략 가능)', async () => {
+    const dto = await run<ReportAudioPlaybackDto>(ReportAudioPlaybackDto, valid);
+    expect(dto).toMatchObject(valid);
+    const { errorName: _e, msSinceMicToggle: _m, ...required } = valid;
+    await expect(run(ReportAudioPlaybackDto, required)).resolves.toMatchObject(required);
+  });
+
+  it.each([
+    ['issue', '자유 문장'],
+    ['outcome', 'unknown'],
+    ['platform', 'Mozilla/5.0 (iPhone)'],
+    ['errorName', 'OOO의 AirPods'],
+    ['msSinceMicToggle', -1],
+    ['nickname', '아무개'],
+  ])('정해진 값이 아니면 거부해 로그에 남지 않는다 (%s)', async (key, value) => {
+    await expect(run(ReportAudioPlaybackDto, { ...valid, [key]: value })).rejects.toThrow();
   });
 });
 

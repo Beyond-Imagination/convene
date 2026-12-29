@@ -16,7 +16,7 @@ import {
   type ResumeConsumerRequest,
   type SetConsumerPreferenceRequest,
 } from '@convene/shared-interfaces';
-import type { Device, Transport } from 'mediasoup-client/types';
+import type { Consumer, Device, Transport } from 'mediasoup-client/types';
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 
@@ -45,6 +45,17 @@ export interface VideoDemand {
 type ConsumerPreference = Pick<SetConsumerPreferenceRequest, 'paused' | 'spatialLayer'>;
 
 const PAUSED: ConsumerPreference = { paused: true };
+
+const CONSUME_ATTEMPTS = 3;
+const CONSUME_RETRY_DELAY_MS = 1000;
+
+/** 연결을 시작한 시점부터 producer 하나를 차지한다. 연결 중에는 consumer가 null이다. */
+interface ConsumerClaim {
+  readonly producerId: string;
+  readonly peerId: string;
+  consumer: Consumer | null;
+  isDropped: boolean;
+}
 
 const isHidden = (): boolean =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -86,7 +97,6 @@ export function useRemoteMedia({
   resumeGen,
 }: RemoteMediaDeps): UseRemoteMedia {
   const [remoteMedia, setRemoteMedia] = useState<RemoteMediaEntry[]>([]);
-  // 재동기화가 "이미 아는 producer"를 판단할 때 쓴다. state를 의존성에 넣으면 매 갱신마다 재동기화가 돈다.
   const remoteMediaRef = useRef(remoteMedia);
   remoteMediaRef.current = remoteMedia;
   // 수요를 받기 전(null)에는 영상을 모두 받는다.
@@ -94,7 +104,7 @@ export function useRemoteMedia({
   const appliedRef = useRef(new Map<string, ConsumerPreference>());
   // consumer별 RPC를 한 줄로 세워 순서가 뒤집히지 않게 한다.
   const chainsRef = useRef(new Map<string, Promise<void>>());
-  const claimedRef = useRef(new Set<string>());
+  const claimsRef = useRef(new Map<string, ConsumerClaim>());
 
   const syncVideo = useCallback(
     (entry: RemoteMediaEntry): void => {
@@ -146,12 +156,37 @@ export function useRemoteMedia({
     }
   }, []);
 
+  /** 화면 목록에서 지우는 것과 함께 브라우저 쪽 consumer도 닫는다. 연결 중이던 것은 끝나는 대로 닫힌다. */
+  const drop = useCallback((matches: (claim: ConsumerClaim) => boolean): void => {
+    const dropped = new Set<string>();
+    for (const [producerId, claim] of claimsRef.current) {
+      if (!matches(claim)) continue;
+      claim.isDropped = true;
+      claim.consumer?.close();
+      claimsRef.current.delete(producerId);
+      dropped.add(producerId);
+    }
+    if (dropped.size > 0) {
+      setRemoteMedia((prev) => prev.filter((m) => !dropped.has(m.producerId)));
+    }
+  }, []);
+
   const consume = useCallback(
     async (payload: NewProducerBroadcast): Promise<void> => {
       const recvTransport = recvTransportRef.current;
       const device = deviceRef.current;
       if (socket === null || recvTransport === null || device === null) return;
-      try {
+      // LIST_PRODUCERS 응답과 NEW_PRODUCER broadcast가 같은 producer를 두 번 통보할 수 있다.
+      if (claimsRef.current.has(payload.producerId)) return;
+      const claim: ConsumerClaim = {
+        producerId: payload.producerId,
+        peerId: payload.peerId,
+        consumer: null,
+        isDropped: false,
+      };
+      claimsRef.current.set(payload.producerId, claim);
+
+      const connect = async (): Promise<void> => {
         console.debug('[mediasoup] consume 시작', payload);
         const consumeRequest: ConsumeRequest = {
           code,
@@ -164,42 +199,54 @@ export function useRemoteMedia({
           MEDIASOUP_WS_EVENTS.CONSUME,
           consumeRequest,
         );
+        if (claim.isDropped) return;
         const consumer = await recvTransport.consume({
           id: consumeRes.id,
           producerId: consumeRes.producerId,
           kind: consumeRes.kind,
           rtpParameters: consumeRes.rtpParameters as never,
         });
-        // LIST_PRODUCERS 응답과 NEW_PRODUCER broadcast가 같은 producer를 두 번 통보할 수 있다.
-        // 늦게 온 쪽 consumer는 서버에서 멈춘 채로 두어 같은 영상을 두 번 받지 않는다.
-        if (claimedRef.current.has(payload.producerId)) return;
-        claimedRef.current.add(payload.producerId);
+        if (claim.isDropped) {
+          consumer.close();
+          return;
+        }
+        claim.consumer = consumer;
         if (payload.kind === 'audio') {
           const resumeRequest: ResumeConsumerRequest = { code, consumerId: consumeRes.id };
           await rpcWithTimeout(socket, MEDIASOUP_WS_EVENTS.RESUME_CONSUMER, resumeRequest);
         }
+        if (claim.isDropped) return;
         const entry: RemoteMediaEntry = {
           consumerId: consumeRes.id,
           peerId: payload.peerId,
           producerId: payload.producerId,
           kind: payload.kind,
           source: payload.source,
-          track: (consumer as unknown as { track: MediaStreamTrack }).track,
+          track: consumer.track,
           // 기존 producer가 이미 mute 상태일 수 있으므로 broadcast의 paused를 반영한다.
           paused: payload.paused ?? false,
         };
-        setRemoteMedia((prev) => {
-          if (prev.some((m) => m.producerId === entry.producerId)) return prev;
-          return [...prev, entry];
-        });
+        setRemoteMedia((prev) => [...prev, entry]);
         if (entry.kind === 'video') {
           appliedRef.current.set(entry.consumerId, PAUSED);
           syncVideo(entry);
         }
-      } catch (err) {
-        console.error('[mediasoup] consume 실패', err);
-        // 한 개 consumer 실패는 전체 연결을 끊지 않는다.
+      };
+
+      for (let attempt = 1; !claim.isDropped; attempt += 1) {
+        try {
+          await connect();
+          return;
+        } catch (err) {
+          console.error('[mediasoup] consume 실패', err);
+          claim.consumer?.close();
+          claim.consumer = null;
+          if (attempt >= CONSUME_ATTEMPTS) break;
+          await new Promise((resolve) => setTimeout(resolve, CONSUME_RETRY_DELAY_MS));
+        }
       }
+      // 포기한 것을 붙잡고 있으면 이후 재동기화도 이미 받는 것으로 보고 건너뛴다.
+      if (!claim.isDropped) claimsRef.current.delete(payload.producerId);
     },
     [socket, code, deviceRef, recvTransportRef, syncVideo],
   );
@@ -216,10 +263,10 @@ export function useRemoteMedia({
       void consume(payload);
     };
     const onProducerClosed = (payload: ProducerClosedBroadcast): void => {
-      setRemoteMedia((prev) => prev.filter((m) => m.producerId !== payload.producerId));
+      drop((c) => c.producerId === payload.producerId);
     };
     const onConsumerClosed = (payload: ConsumerClosedBroadcast): void => {
-      setRemoteMedia((prev) => prev.filter((m) => m.consumerId !== payload.consumerId));
+      drop((c) => c.consumer?.id === payload.consumerId);
     };
     const onProducerToggled = (payload: ProducerToggledBroadcast): void => {
       setRemoteMedia((prev) =>
@@ -230,7 +277,7 @@ export function useRemoteMedia({
     };
     // 연결만 끊긴 경우는 서버가 미디어를 살려 두므로 여기서 지우지 않는다(DISCONNECTED로 따로 온다).
     const onParticipantLeft = (payload: ParticipantLeftBroadcast): void => {
-      setRemoteMedia((prev) => prev.filter((m) => m.peerId !== payload.participantId));
+      drop((c) => c.peerId === payload.participantId);
     };
 
     socket.on(MEDIASOUP_WS_EVENTS.NEW_PRODUCER, onNewProducer);
@@ -263,12 +310,11 @@ export function useRemoteMedia({
       socket.off(MEDIASOUP_WS_EVENTS.PRODUCER_TOGGLED, onProducerToggled);
       socket.off(MEETING_WS_EVENTS.PARTICIPANT_LEFT, onParticipantLeft);
       // 재연결/unmount 시 stale 원격 트랙을 비운다.
-      setRemoteMedia([]);
+      drop(() => true);
       appliedRef.current.clear();
       chainsRef.current.clear();
-      claimedRef.current.clear();
     };
-  }, [status, socket, code, deviceRef, recvTransportRef, consume]);
+  }, [status, socket, code, deviceRef, recvTransportRef, consume, drop]);
 
   // 기존 consumer는 그대로 유효하다. 전체를 다시 만들면 서버에 consumer가 중복으로 쌓인다.
   useEffect(() => {
@@ -283,11 +329,8 @@ export function useRemoteMedia({
         );
         if (cancelled) return;
         const live = new Set(res.producers.map((p) => p.producerId));
-        setRemoteMedia((prev) => prev.filter((m) => live.has(m.producerId)));
-        const known = new Set(remoteMediaRef.current.map((m) => m.producerId));
-        for (const p of res.producers) {
-          if (!known.has(p.producerId)) void consume(p);
-        }
+        drop((c) => c.consumer !== null && !live.has(c.producerId));
+        for (const p of res.producers) void consume(p);
       } catch (err) {
         console.error('[mediasoup] 재동기화 실패', err);
       }
@@ -295,7 +338,7 @@ export function useRemoteMedia({
     return () => {
       cancelled = true;
     };
-  }, [resumeGen, status, socket, code, consume]);
+  }, [resumeGen, status, socket, code, consume, drop]);
 
   const isRemoteSharingScreen = remoteMedia.some((m) => m.source === 'screen');
 
