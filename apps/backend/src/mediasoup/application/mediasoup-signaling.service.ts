@@ -13,6 +13,7 @@ import { AUDIO_CAPTURE, AudioCapturePort } from '@/mediasoup/domain/ports/audio-
 import { MEDIA_ROUTER, MediaRouterPort } from '@/mediasoup/domain/ports/media-router.port';
 import { MEDIA_TRANSPORT, MediaTransportPort } from '@/mediasoup/domain/ports/media-transport.port';
 import { PARTICIPANT_MEDIA_REPOSITORY, ParticipantMediaRepository } from '@/mediasoup/domain/ports/participant-media.repository';
+import { KeyedMutex } from '@/shared-kernel/infrastructure/keyed-mutex';
 import { NestEventBusDomainEventPublisher } from '@/shared-kernel/infrastructure/nest-event-bus.publisher';
 
 import { ParticipantMediaNotFoundError, ScreenShareConflictError } from './mediasoup.errors';
@@ -79,6 +80,9 @@ interface CloseProducerCommand extends ParticipantCommand {
  */
 @Injectable()
 export class MediasoupSignalingService {
+  /** participantId별. 미디어 작업이 길어져도 막히지 않게 기록을 읽고 저장하는 구간만 잠근다. */
+  private readonly locks = new KeyedMutex();
+
   constructor(
     @Inject(MEDIA_ROUTER) private readonly routerPort: MediaRouterPort,
     @Inject(MEDIA_TRANSPORT) private readonly transportPort: MediaTransportPort,
@@ -114,20 +118,16 @@ export class MediasoupSignalingService {
       meetingCode: command.meetingCode,
       routerIndex,
     });
-    await this.participantMediaRepository.save(media);
+    await this.locks.run(command.participantId, () => this.participantMediaRepository.save(media));
     return media;
   }
 
   async dismissParticipant(command: ParticipantCommand): Promise<void> {
     // audio capture가 진행 중이라면 먼저 정리한다. capture context가 없으면 no-op.
     await this.audioCapture.stop(command.meetingCode, command.participantId, 'left');
-    const existing = await this.participantMediaRepository.findByParticipantId(
-      command.participantId,
+    await this.locks.run(command.participantId, () =>
+      this.participantMediaRepository.removeByParticipantId(command.participantId),
     );
-    if (existing) {
-      if (!existing.isClosed) existing.close();
-      await this.participantMediaRepository.removeByParticipantId(command.participantId);
-    }
     await this.routerPort.releaseParticipant(command.meetingCode, command.participantId);
   }
 
@@ -142,15 +142,17 @@ export class MediasoupSignalingService {
    * 전면 재생성(ICE restart 실패 등)이 올 때 슬롯이 차 있는 상태로 도착한다.
    */
   async createTransport(command: CreateTransportCommand): Promise<CreateTransportResponse> {
-    const media = await this.requireParticipantMedia(command.participantId);
-    const released = media.releaseTransport(command.direction);
+    await this.requireParticipantMedia(command.participantId);
     const res = await this.transportPort.createWebRtcTransport({
       meetingCode: command.meetingCode,
       participantId: command.participantId,
       direction: command.direction,
     });
-    media.attachTransport(command.direction, res.id);
-    await this.participantMediaRepository.save(media);
+    const released = await this.updateParticipantMedia(command.participantId, (media) => {
+      const previous = media.releaseTransport(command.direction);
+      media.attachTransport(command.direction, res.id);
+      return previous;
+    });
     if (released) await this.discardReleasedTransport(command, released);
     return res;
   }
@@ -217,12 +219,13 @@ export class MediasoupSignalingService {
       rtpParameters: command.rtpParameters,
       paused: command.paused,
     });
-    media.addProducer(producerId, {
-      kind: command.kind,
-      source: command.source,
-      paused: command.paused,
-    });
-    await this.participantMediaRepository.save(media);
+    await this.updateParticipantMedia(command.participantId, (latest) =>
+      latest.addProducer(producerId, {
+        kind: command.kind,
+        source: command.source,
+        paused: command.paused,
+      }),
+    );
 
     // 다른 모든 router에 동일 producer가 보이도록 즉시 pipe. routersPerRoom <= 1이면 adapter가 no-op.
     await this.routerPort.pipeProducerToAllRouters(
@@ -253,7 +256,7 @@ export class MediasoupSignalingService {
   }
 
   async consume(command: ConsumeCommand): Promise<ConsumeResponse> {
-    const media = await this.requireParticipantMedia(command.participantId);
+    await this.requireParticipantMedia(command.participantId);
     const source = await this.lookupProducerSource(command.meetingCode, command.producerId);
     if (source === null) {
       throw new Error(
@@ -267,8 +270,9 @@ export class MediasoupSignalingService {
       producerId: command.producerId,
       rtpCapabilities: command.rtpCapabilities,
     });
-    media.addConsumer(res.id, { producerId: command.producerId, kind: res.kind, source });
-    await this.participantMediaRepository.save(media);
+    await this.updateParticipantMedia(command.participantId, (media) =>
+      media.addConsumer(res.id, { producerId: command.producerId, kind: res.kind, source }),
+    );
     return res;
   }
 
@@ -297,8 +301,9 @@ export class MediasoupSignalingService {
       await this.transportPort.resumeProducer(command.producerId);
     }
     // 도메인에도 mute 상태를 반영·저장해, 늦게 입장한 참가자의 LIST_PRODUCERS 응답에 정확한 paused가 실리도록 한다(검은 화면 방지).
-    media.setProducerPaused(command.producerId, command.paused);
-    await this.participantMediaRepository.save(media);
+    await this.updateParticipantMedia(command.participantId, (latest) =>
+      latest.setProducerPaused(command.producerId, command.paused),
+    );
   }
 
   /**
@@ -321,8 +326,9 @@ export class MediasoupSignalingService {
     }
     await this.transportPort.closeProducer(command.producerId);
     await this.routerPort.cleanupPipeProducers(command.meetingCode, command.producerId);
-    media.removeProducer(command.producerId);
-    await this.participantMediaRepository.save(media);
+    await this.updateParticipantMedia(command.participantId, (latest) =>
+      latest.removeProducer(command.producerId),
+    );
   }
 
   async listProducers(command: ParticipantCommand): Promise<ListProducersResponse> {
@@ -341,6 +347,19 @@ export class MediasoupSignalingService {
       }
     }
     return { producers };
+  }
+
+  /** 미디어 작업 중 다른 요청이 저장했을 수 있으니 최신 기록을 다시 읽어 고친다. */
+  private updateParticipantMedia<T>(
+    participantId: string,
+    change: (media: ParticipantMedia) => T,
+  ): Promise<T> {
+    return this.locks.run(participantId, async () => {
+      const media = await this.requireParticipantMedia(participantId);
+      const result = change(media);
+      await this.participantMediaRepository.save(media);
+      return result;
+    });
   }
 
   private async requireParticipantMedia(participantId: string): Promise<ParticipantMedia> {
