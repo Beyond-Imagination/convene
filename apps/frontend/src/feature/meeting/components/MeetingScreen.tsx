@@ -6,6 +6,7 @@ import { FeedbackDialog } from '@/feature/feedback/components/FeedbackPanel';
 import { LinkIcon, ReportProblemIcon, SettingsIcon } from '@/feature/meeting/components/icons';
 import { MeetingControlBar } from '@/feature/meeting/components/MeetingControlBar';
 import { RemoteAudioPlayer } from '@/feature/meeting/components/MeetingMedia';
+import { MeetingNotifications } from '@/feature/meeting/components/MeetingNotifications';
 import { VideoStage } from '@/feature/meeting/components/VideoStage';
 import type { UseMediasoupViewModel } from '@/feature/meeting/hooks/useMediasoupViewModel';
 import { useMeetingElapsedViewModel } from '@/feature/meeting/hooks/useMeetingElapsedViewModel';
@@ -197,7 +198,7 @@ export function MeetingScreen({
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col">
-      <header className="border-border px-gutter py-gutter-sm flex items-center justify-between gap-3 border-b">
+      <header className="border-border px-gutter py-gutter-sm relative flex items-center justify-between gap-3 border-b">
         <div className="min-w-0">
           <MeetingTitle
             code={code}
@@ -242,6 +243,7 @@ export function MeetingScreen({
             )}
           </div>
         </div>
+        <MeetingNotifications />
       </header>
 
       {/* 상태 배너 (연결/미디어 진행·오류) — role/testid 보존 */}

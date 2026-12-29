@@ -18,12 +18,17 @@ export interface UseChatScrollViewModelParams {
   readonly isOpen: boolean;
   readonly myNickname: string | null;
   readonly onUnreadChange?: (hasUnread: boolean) => void;
+  readonly isActive?: boolean;
+  readonly readRequest?: number;
+  readonly onUnreadMessage?: (message: ChatMessageView) => void;
+  readonly onUnreadCountChange?: (count: number) => void;
 }
 
 export interface UseChatScrollViewModel {
   readonly listRef: RefObject<HTMLUListElement>;
   readonly onListScroll: () => void;
   readonly hasUnread: boolean;
+  readonly unreadCount: number;
   readonly jumpToLatest: () => void;
 }
 
@@ -38,27 +43,32 @@ export function useChatScrollViewModel({
   isOpen,
   myNickname,
   onUnreadChange,
+  isActive = true,
+  readRequest = 0,
+  onUnreadMessage,
+  onUnreadCountChange,
 }: UseChatScrollViewModelParams): UseChatScrollViewModel {
   const listRef = useRef<HTMLUListElement>(null);
   // 새 메시지가 붙은 뒤에는 이미 맨 아래가 아니게 된다. 붙기 전 위치로 판단하려고 마지막 판정을 들고 있다.
   const atBottomRef = useRef(true);
   const seenCountRef = useRef(messages.length);
   const seenArrivalsRef = useRef(arrivals);
-  const [hasUnread, setHasUnread] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const hasUnread = unreadCount > 0;
 
   const jumpToLatest = useCallback(() => {
     const el = listRef.current;
     if (el !== null) el.scrollTop = el.scrollHeight;
     atBottomRef.current = true;
-    setHasUnread(false);
+    setUnreadCount(0);
   }, []);
 
   const onListScroll = useCallback(() => {
     const el = listRef.current;
     if (el === null) return;
     atBottomRef.current = isAtBottom(el);
-    if (atBottomRef.current) setHasUnread(false);
-  }, []);
+    if (isActive && atBottomRef.current) setUnreadCount(0);
+  }, [isActive]);
 
   // 높이가 바뀐 직후 그리기 전에 맞춰야 한 프레임 튀지 않는다.
   useLayoutEffect(() => {
@@ -66,25 +76,36 @@ export function useChatScrollViewModel({
     seenCountRef.current = messages.length;
     // 재연결 히스토리 복원은 새 메시지가 아니다.
     if (arrivals === seenArrivalsRef.current) {
-      if (isOpen) jumpToLatest();
+      if (isOpen && isActive) jumpToLatest();
       return;
     }
+    const received = messages.slice(-Math.max(0, arrivals - seenArrivalsRef.current));
     seenArrivalsRef.current = arrivals;
     const last = messages[messages.length - 1];
     const isMine = last !== undefined && myNickname !== null && last.nickname === myNickname;
-    if (isOpen && (atBottomRef.current || isMine)) jumpToLatest();
-    else setHasUnread(true);
-  }, [messages, arrivals, isOpen, myNickname, jumpToLatest]);
+    if (isActive && isOpen && (atBottomRef.current || isMine)) jumpToLatest();
+    else {
+      const others = received.filter((message) => message.nickname !== myNickname);
+      const latest = others[others.length - 1];
+      if (latest !== undefined) {
+        setUnreadCount((count) => count + others.length);
+        onUnreadMessage?.(latest);
+      }
+    }
+  }, [messages, arrivals, isOpen, isActive, myNickname, jumpToLatest, onUnreadMessage]);
 
   useLayoutEffect(() => {
     if (isOpen) jumpToLatest();
-  }, [isOpen, jumpToLatest]);
+  }, [isOpen, readRequest, jumpToLatest]);
 
   useEffect(() => {
     onUnreadChange?.(hasUnread);
   }, [hasUnread, onUnreadChange]);
+  useEffect(() => {
+    onUnreadCountChange?.(unreadCount);
+  }, [unreadCount, onUnreadCountChange]);
 
-  return { listRef, onListScroll, hasUnread, jumpToLatest };
+  return { listRef, onListScroll, hasUnread, unreadCount, jumpToLatest };
 }
 
 export interface UseChatViewModel {
