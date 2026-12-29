@@ -38,9 +38,9 @@ describe('Mediasoup wire format', () => {
     }
   });
 
-  it('WS 이벤트 이름은 모두 서로 다르고 15개다 (RPC 11 + 브로드캐스트 4)', () => {
+  it('WS 이벤트 이름은 모두 서로 다르고 16개다 (RPC 11 + 단방향 보고 1 + 브로드캐스트 4)', () => {
     const all = Object.values(MEDIASOUP_WS_EVENTS);
-    expect(all).toHaveLength(15);
+    expect(all).toHaveLength(16);
     expect(new Set(all).size).toBe(all.length);
   });
 

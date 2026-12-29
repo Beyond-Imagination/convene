@@ -343,7 +343,10 @@ export function MeetingScreen({
       />
 
       {/* 원격 audio는 video와 분리된 별도 `<audio>` 요소로 재생 */}
-      <RemoteAudioPlayer remoteMedia={mediasoup.remoteMedia} />
+      <RemoteAudioPlayer
+        remoteMedia={mediasoup.remoteMedia}
+        onPlayback={mediasoup.reportAudioPlayback}
+      />
 
       <MeetingControlBar
         mediasoup={mediasoup}

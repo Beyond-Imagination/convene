@@ -59,6 +59,10 @@ test.describe('두 참가자 - 시그널링 통합', () => {
   test.beforeEach(async ({ browser }) => {
     ctxA = await browser.newContext();
     ctxB = await browser.newContext();
+    // 첫 입장 가이드가 버튼을 덮지 않게 이미 본 상태로 시작한다.
+    for (const ctx of [ctxA, ctxB]) {
+      await ctx.addInitScript(() => window.localStorage.setItem('convene.meetingGuide', 'seen'));
+    }
     pageA = await ctxA.newPage();
     pageB = await ctxB.newPage();
   });

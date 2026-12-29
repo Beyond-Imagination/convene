@@ -23,6 +23,7 @@ import { ChatEntry, chatEntry } from '@/shared-kernel/domain/value-objects/chat-
 import { ExternalReference } from '@/shared-kernel/domain/value-objects/external-reference';
 import { MeetingType } from '@/shared-kernel/domain/value-objects/meeting-type';
 import { Source } from '@/shared-kernel/domain/value-objects/source';
+import { KeyedMutex } from '@/shared-kernel/infrastructure/keyed-mutex';
 import { NestEventBusDomainEventPublisher } from '@/shared-kernel/infrastructure/nest-event-bus.publisher';
 import { PinoLoggerAdapter } from '@/shared-kernel/infrastructure/pino-logger.adapter';
 import { SystemClock } from '@/shared-kernel/infrastructure/system.clock';
@@ -130,27 +131,6 @@ export interface IdleSweepOutcome {
   /** 훑은 열린 회의 수. */
   readonly scanned: number;
   readonly closed: number;
-}
-
-/**
- * 같은 key의 작업을 도착 순서대로 하나씩 실행한다. 회의 저장은 문서 전체를 덮어쓰므로
- * 읽기~저장이 겹치면 먼저 끝난 쪽의 변경이 사라진다. 단일 프로세스에서만 유효하다.
- */
-class KeyedMutex {
-  private readonly tails = new Map<string, Promise<void>>();
-
-  run<T>(key: string, task: () => Promise<T>): Promise<T> {
-    const result = (this.tails.get(key) ?? Promise.resolve()).then(task);
-    const tail = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.tails.set(key, tail);
-    void tail.then(() => {
-      if (this.tails.get(key) === tail) this.tails.delete(key);
-    });
-    return result;
-  }
 }
 
 @Injectable()

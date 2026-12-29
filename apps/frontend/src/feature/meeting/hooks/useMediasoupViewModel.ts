@@ -2,6 +2,10 @@
 
 import type { Socket } from 'socket.io-client';
 
+import {
+  type ReportAudioPlayback,
+  useAudioPlaybackReport,
+} from '@/feature/meeting/hooks/useAudioPlaybackGuard';
 import { useLocalMedia } from '@/feature/meeting/hooks/useLocalMedia';
 import {
   type MediasoupConnectionStatus,
@@ -35,6 +39,7 @@ export interface UseMediasoupViewModel {
   readonly stopScreenShare: () => void;
   /** 화면에 보이는 영상만 받도록 알려 준다(useVideoDemandViewModel). */
   readonly setVideoDemand: (demand: VideoDemand) => void;
+  readonly reportAudioPlayback: ReportAudioPlayback;
 }
 
 /**
@@ -72,6 +77,8 @@ export function useMediasoupViewModel(
     reportError: transport.reportError,
   });
 
+  const reportAudioPlayback = useAudioPlaybackReport(socket, code, local.isAudioMuted);
+
   return {
     status: transport.status,
     errorMessage: transport.errorMessage,
@@ -90,5 +97,6 @@ export function useMediasoupViewModel(
     startScreenShare: local.startScreenShare,
     stopScreenShare: local.stopScreenShare,
     setVideoDemand: remote.setVideoDemand,
+    reportAudioPlayback,
   };
 }

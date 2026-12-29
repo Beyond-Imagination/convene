@@ -1026,3 +1026,102 @@ describe('MediasoupSignalingService.toggleProducer', () => {
     ).rejects.toBeInstanceOf(ParticipantMediaNotFoundError);
   });
 });
+
+describe('MediasoupSignalingService 동시 요청', () => {
+  /** redis처럼 읽을 때마다 새 객체를 주고, 읽기·쓰기에 시간이 걸린다. */
+  const setup = async () => {
+    const made = makeService();
+    const { repo, service } = made;
+    const snapshots = new Map<string, ReturnType<ParticipantMedia['snapshot']>>();
+    const io = () => new Promise<void>((resolve) => setImmediate(resolve));
+    repo.repository.save = async (media) => {
+      const snapshot = structuredClone(media.snapshot());
+      await io();
+      snapshots.set(snapshot.participantId, snapshot);
+    };
+    const load = (pid: string): ParticipantMedia | null => {
+      const snapshot = snapshots.get(pid);
+      return snapshot ? ParticipantMedia.fromSnapshot(structuredClone(snapshot)) : null;
+    };
+    repo.repository.findByParticipantId = async (pid) => {
+      const media = load(pid);
+      await io();
+      return media;
+    };
+    repo.repository.findByMeetingCode = async () => {
+      await io();
+      return [...snapshots.keys()].map((pid) => load(pid)!);
+    };
+    repo.repository.removeByParticipantId = async (pid) => {
+      await io();
+      snapshots.delete(pid);
+    };
+    await service.openRoom({ meetingCode });
+    for (const participantId of ['s1', 's2']) {
+      await service.admitParticipant({ meetingCode, participantId });
+      await service.createTransport({ meetingCode, participantId, direction: 'send' });
+      await service.createTransport({ meetingCode, participantId, direction: 'recv' });
+    }
+    return { ...made, load };
+  };
+
+  const produce = (service: MediasoupSignalingService, participantId: string) =>
+    service.produce({
+      meetingCode,
+      participantId,
+      transportId: 't-1',
+      kind: 'audio',
+      source: 'audio',
+      rtpParameters: {},
+    });
+  const consume = (service: MediasoupSignalingService, participantId: string, producerId: string) =>
+    service.consume({
+      meetingCode,
+      participantId,
+      transportId: 't-2',
+      producerId,
+      rtpCapabilities: {},
+    });
+
+  it('마이크를 켜면서 상대 음성을 받아도 내 producer가 사라지지 않는다', async () => {
+    const { service } = await setup();
+    const { producerId: peerProducer } = await produce(service, 's2');
+    const [{ producerId }] = await Promise.all([
+      produce(service, 's1'),
+      consume(service, 's1', peerProducer),
+    ]);
+    await expect(consume(service, 's2', producerId)).resolves.toMatchObject({ producerId });
+  });
+
+  it('송신·수신 transport를 동시에 만들어도 둘 다 남는다', async () => {
+    const { service, load } = await setup();
+    const created = await Promise.all([
+      service.createTransport({ meetingCode, participantId: 's1', direction: 'send' }),
+      service.createTransport({ meetingCode, participantId: 's1', direction: 'recv' }),
+    ]);
+    const media = load('s1')!;
+    expect(created.map((t) => media.ownsTransport(t.id))).toEqual([true, true]);
+  });
+
+  it('마이크를 끄면서 상대 음성을 받아도 꺼진 producer가 목록에 되살아나지 않는다', async () => {
+    const { service } = await setup();
+    const { producerId: peerProducer } = await produce(service, 's2');
+    const { producerId } = await produce(service, 's1');
+    await Promise.all([
+      service.closeProducer({ meetingCode, participantId: 's1', producerId }),
+      consume(service, 's1', peerProducer),
+    ]);
+    const { producers } = await service.listProducers({ meetingCode, participantId: 's2' });
+    expect(producers).toEqual([]);
+  });
+
+  it('요청을 처리하는 도중 퇴장한 참가자는 되살아나지 않는다', async () => {
+    const { service, load } = await setup();
+    const { producerId: peerProducer } = await produce(service, 's2');
+    await Promise.allSettled([
+      consume(service, 's1', peerProducer),
+      service.dismissParticipant({ meetingCode, participantId: 's1' }),
+    ]);
+    expect(load('s1')).toBeNull();
+  });
+});
