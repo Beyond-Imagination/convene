@@ -69,6 +69,14 @@ const config: Config = {
         mono: ['var(--font-mono)', 'ui-monospace', 'Menlo', 'monospace'],
       },
       keyframes: {
+        'tab-in-right': {
+          from: { opacity: '0', transform: 'translateX(24px)' },
+          to: { opacity: '1', transform: 'none' },
+        },
+        'tab-in-left': {
+          from: { opacity: '0', transform: 'translateX(-24px)' },
+          to: { opacity: '1', transform: 'none' },
+        },
         'reaction-float': {
           '0%': { opacity: '0', transform: 'translateY(0) scale(0.5)' },
           '8%': { opacity: '1', transform: 'translateY(-8%) scale(1.1)' },
@@ -82,6 +90,8 @@ const config: Config = {
         },
       },
       animation: {
+        'tab-in-right': 'tab-in-right 260ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'tab-in-left': 'tab-in-left 260ms cubic-bezier(0.2, 0.8, 0.2, 1)',
         // 길이는 useReactionViewModel 의 REACTION_DISPLAY_MS 와 맞춘다.
         'reaction-float': 'reaction-float 4s ease-out forwards',
         'reaction-sway': 'reaction-sway 1.2s ease-in-out infinite alternate',

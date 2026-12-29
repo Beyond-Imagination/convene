@@ -59,8 +59,8 @@ export const MEETING_GUIDE_STEPS: ReadonlyArray<MeetingGuideStep> = [
   },
   {
     id: 'help',
-    title: '버그 리포트·설정',
-    body: '문제가 생기면 여기서 알려 주세요. 화면 테마와 이 가이드는 설정에서 바꿀 수 있어요.',
+    title: '피드백·설정',
+    body: '문제나 바라는 점이 있으면 여기서 알려 주세요. 화면 테마와 이 가이드는 설정에서 바꿀 수 있어요.',
   },
   {
     id: 'leave',

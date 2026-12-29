@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-import { BugReportDialog } from '@/feature/bug-report/components/BugReportPanel';
+import { FeedbackDialog } from '@/feature/feedback/components/FeedbackPanel';
 import { LinkIcon, ReportProblemIcon, SettingsIcon } from '@/feature/meeting/components/icons';
 import { MeetingControlBar } from '@/feature/meeting/components/MeetingControlBar';
 import { RemoteAudioPlayer } from '@/feature/meeting/components/MeetingMedia';
@@ -128,8 +128,8 @@ export interface MeetingScreenProps extends UseMeetingViewModel {
   readonly hasUnreadChat?: boolean;
   readonly isSettingsOpen?: boolean;
   readonly onToggleSettings?: () => void;
-  readonly isBugReportOpen?: boolean;
-  readonly onToggleBugReport?: () => void;
+  readonly isFeedbackOpen?: boolean;
+  readonly onToggleFeedback?: () => void;
   readonly tileAreaRef?: (el: HTMLElement | null) => void;
   readonly tileSize?: TileSize | null;
   readonly tileGap?: number;
@@ -173,8 +173,8 @@ export function MeetingScreen({
   hasUnreadChat,
   isSettingsOpen = false,
   onToggleSettings,
-  isBugReportOpen = false,
-  onToggleBugReport,
+  isFeedbackOpen = false,
+  onToggleFeedback,
   tileAreaRef,
   tileSize,
   tileGap,
@@ -225,10 +225,10 @@ export function MeetingScreen({
             </span>
           )}
           <div className="-mr-2 flex items-center gap-0.5">
-            {onToggleBugReport !== undefined && (
+            {onToggleFeedback !== undefined && (
               <HeaderIconButton
-                label="버그 리포트"
-                onClick={onToggleBugReport}
+                label="피드백"
+                onClick={onToggleFeedback}
               >
                 <ReportProblemIcon className="h-5 w-5" />
               </HeaderIconButton>
@@ -358,10 +358,10 @@ export function MeetingScreen({
         endMeeting={endMeeting}
       />
 
-      {onToggleBugReport !== undefined && (
-        <BugReportDialog
-          isOpen={isBugReportOpen}
-          onClose={onToggleBugReport}
+      {onToggleFeedback !== undefined && (
+        <FeedbackDialog
+          isOpen={isFeedbackOpen}
+          onClose={onToggleFeedback}
           meetingCode={code}
         />
       )}

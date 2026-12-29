@@ -507,15 +507,7 @@ describe('MeetingScreen 화면 공유 보기 옵션·전체화면', () => {
   it('보기 옵션을 열면 Zoom 처럼 맞춤·채우기·원본 기준 배율이 나오고 지금 배율이 체크돼 있다', () => {
     renderSharing();
     fireEvent.click(screen.getByRole('button', { name: /보기 옵션/ }));
-    const labels = [
-      '창에 맞춤',
-      '화면 채우기',
-      '50%',
-      '100% (원본 크기)',
-      '150%',
-      '200%',
-      '300%',
-    ];
+    const labels = ['창에 맞춤', '화면 채우기', '50%', '100% (원본 크기)', '150%', '200%', '300%'];
     expect(screen.getAllByRole('menuitemradio')).toEqual(
       labels.map((name) => screen.getByRole('menuitemradio', { name })),
     );
@@ -555,7 +547,9 @@ describe('MeetingScreen 화면 공유 보기 옵션·전체화면', () => {
       height: 540,
       toJSON: () => ({}),
     });
-    const video = screen.getByTestId('local-screen-tile').querySelector('video') as HTMLVideoElement;
+    const video = screen
+      .getByTestId('local-screen-tile')
+      .querySelector('video') as HTMLVideoElement;
     Object.defineProperty(video, 'videoWidth', { value: 1920, configurable: true });
     Object.defineProperty(video, 'videoHeight', { value: 1080, configurable: true });
     fireEvent(video, new Event('loadedmetadata'));
@@ -614,31 +608,31 @@ describe('MeetingScreen - 설정', () => {
   });
 });
 
-describe('MeetingScreen - 버그 리포트', () => {
-  it('헤더의 버그 리포트 버튼을 누르면 onToggleBugReport를 부른다', () => {
-    const onToggleBugReport = vi.fn();
+describe('MeetingScreen - 피드백', () => {
+  it('헤더의 피드백 버튼을 누르면 onToggleFeedback를 부른다', () => {
+    const onToggleFeedback = vi.fn();
     render(
       <MeetingScreen
         {...baseVm()}
         mediasoup={baseMediasoup()}
-        onToggleBugReport={onToggleBugReport}
+        onToggleFeedback={onToggleFeedback}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '버그 리포트' }));
-    expect(onToggleBugReport).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '피드백' }));
+    expect(onToggleFeedback).toHaveBeenCalledTimes(1);
   });
 
-  it('열려 있으면 이 회의 코드를 채운 버그 리포트 모달을 띄운다', () => {
+  it('열려 있으면 회의 화면을 골라 둔 피드백 모달을 띄운다', () => {
     render(
       <MeetingScreen
         {...baseVm()}
         mediasoup={baseMediasoup()}
-        isBugReportOpen
-        onToggleBugReport={vi.fn()}
+        isFeedbackOpen
+        onToggleFeedback={vi.fn()}
       />,
     );
-    expect(screen.getByRole('dialog', { name: '버그 리포트' })).toBeInTheDocument();
-    expect(screen.getByLabelText('회의 코드')).toHaveValue('abc12xyz');
+    expect(screen.getByRole('dialog', { name: '피드백' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '회의 화면' })).toBeChecked();
   });
 });
 
@@ -650,10 +644,11 @@ describe('MeetingScreen - 가이드 대상', () => {
         mediasoup={baseMediasoup()}
         onToggleChat={vi.fn()}
         onToggleSettings={vi.fn()}
-        onToggleBugReport={vi.fn()}
+        onToggleFeedback={vi.fn()}
       />,
     );
-    const marked = (id: string): number => container.querySelectorAll(`[data-guide="${id}"]`).length;
+    const marked = (id: string): number =>
+      container.querySelectorAll(`[data-guide="${id}"]`).length;
     expect(marked('media')).toBe(2);
     expect(marked('screen-share')).toBe(1);
     expect(marked('chat')).toBe(1);

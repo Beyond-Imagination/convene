@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BugReportApiError, submitBugReport, uploadBugReportImage } from './bug-report.api';
 import { API_BASE_URL } from './config';
+import {
+  FeedbackApiError,
+  submitBugReport,
+  submitImprovementReport,
+  uploadFeedbackImage,
+} from './feedback.api';
 
 const okJson = (body: unknown, status = 201): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-describe('bug-report.api', () => {
+describe('feedback.api', () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
@@ -22,16 +27,16 @@ describe('bug-report.api', () => {
     fetchMock.mockResolvedValueOnce(okJson({ uploadId: 'fu-1' }));
     const file = new File([new Uint8Array([1])], 'shot.png', { type: 'image/png' });
 
-    expect(await uploadBugReportImage(file)).toBe('fu-1');
+    expect(await uploadFeedbackImage(file)).toBe('fu-1');
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${API_BASE_URL}/bug-reports/images`);
     expect(init.method).toBe('POST');
     expect((init.body as FormData).get('image')).toBeInstanceOf(File);
   });
 
-  it('본문은 JSON으로 보낸다', async () => {
+  it('버그 제보 본문은 JSON으로 보낸다', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 201 }));
-    const request = { summary: 'x', locations: ['home' as const], steps: [], imageUploadIds: [] };
+    const request = { summary: 'x', locations: ['home' as const], imageUploadIds: [] };
 
     await submitBugReport(request);
     const [url, init] = fetchMock.mock.calls[0];
@@ -40,15 +45,24 @@ describe('bug-report.api', () => {
     expect(JSON.parse(init.body)).toEqual(request);
   });
 
-  it('실패하면 상태 코드를 담은 BugReportApiError를 던진다', async () => {
+  it('개선 의견은 improvement-reports 로 보낸다', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 201 }));
+    const request = { summary: 'x', locations: ['reports' as const], imageUploadIds: [] };
+
+    await submitImprovementReport(request);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/improvement-reports`);
+    expect(JSON.parse(init.body)).toEqual(request);
+  });
+
+  it('실패하면 상태 코드를 담은 FeedbackApiError를 던진다', async () => {
     fetchMock.mockResolvedValueOnce(new Response('too many', { status: 429 }));
-    const error = await submitBugReport({
+    const error = await submitImprovementReport({
       summary: 'x',
       locations: ['home'],
-      steps: [],
       imageUploadIds: [],
     }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(BugReportApiError);
-    expect((error as BugReportApiError).status).toBe(429);
+    expect(error).toBeInstanceOf(FeedbackApiError);
+    expect((error as FeedbackApiError).status).toBe(429);
   });
 });

@@ -44,13 +44,13 @@ describe('useMeetingLayoutViewModel', () => {
     expect(result.current.isSettingsOpen).toBe(false);
   });
 
-  it('버그 리포트 모달은 닫힌 채로 시작하고 toggleBugReport로 여닫는다', () => {
+  it('피드백 모달은 닫힌 채로 시작하고 toggleFeedback로 여닫는다', () => {
     const { result } = renderHook(() => useMeetingLayoutViewModel());
-    expect(result.current.isBugReportOpen).toBe(false);
-    act(() => result.current.toggleBugReport());
-    expect(result.current.isBugReportOpen).toBe(true);
-    act(() => result.current.toggleBugReport());
-    expect(result.current.isBugReportOpen).toBe(false);
+    expect(result.current.isFeedbackOpen).toBe(false);
+    act(() => result.current.toggleFeedback());
+    expect(result.current.isFeedbackOpen).toBe(true);
+    act(() => result.current.toggleFeedback());
+    expect(result.current.isFeedbackOpen).toBe(false);
   });
 
   it('채팅 미읽음은 없음으로 시작하고 setHasUnreadChat으로 바뀐다', () => {

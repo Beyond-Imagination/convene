@@ -1,20 +1,18 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-import {
-  BugReportApiError,
-  submitBugReport,
-  uploadBugReportImage,
-} from '@/shared/api/bug-report.api';
+import { FeedbackApiError, submitBugReport, uploadFeedbackImage } from '@/shared/api/feedback.api';
 
 import { detectEnvironment, useBugReportViewModel } from './useBugReportViewModel';
 
-vi.mock('@/shared/api/bug-report.api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/shared/api/bug-report.api')>();
-  return { ...actual, submitBugReport: vi.fn(), uploadBugReportImage: vi.fn() };
+vi.mock('@/shared/api/feedback.api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/shared/api/feedback.api')>();
+  return { ...actual, submitBugReport: vi.fn(), uploadFeedbackImage: vi.fn() };
 });
 
 const png = (name = 'shot.png', bytes = 10): File =>
   new File([new Uint8Array(bytes)], name, { type: 'image/png' });
+
+const view = { innerWidth: 390, innerHeight: 844, devicePixelRatio: 3 };
 
 describe('detectEnvironment', () => {
   it.each([
@@ -44,43 +42,45 @@ describe('detectEnvironment', () => {
       'Firefox 131',
     ],
   ])('%s → %s / %s', (userAgent, device, browser) => {
-    const env = detectEnvironment({ userAgent });
+    const env = detectEnvironment({ userAgent }, view);
     expect(env.device).toBe(device);
     expect(env.browser).toBe(browser);
   });
 
   it('브라우저가 알려 주면 네트워크 종류를 채운다', () => {
     expect(
-      detectEnvironment({ userAgent: '', connection: { type: 'wifi', effectiveType: '4g' } })
+      detectEnvironment({ userAgent: '', connection: { type: 'wifi', effectiveType: '4g' } }, view)
         .network,
     ).toBe('wifi · 4g');
-    expect(detectEnvironment({ userAgent: '' }).network).toBe('');
+    expect(detectEnvironment({ userAgent: '' }, view).network).toBe('');
+  });
+
+  it('화면 크기와 언어를 함께 적는다', () => {
+    const env = detectEnvironment({ userAgent: '', language: 'ko-KR' }, view);
+    expect(env.viewport).toBe('390×844 · 3x');
+    expect(env.language).toBe('ko-KR');
   });
 });
 
 describe('useBugReportViewModel', () => {
   beforeEach(() => {
     vi.mocked(submitBugReport).mockReset().mockResolvedValue(undefined);
-    vi.mocked(uploadBugReportImage).mockReset().mockResolvedValue('fu-1');
+    vi.mocked(uploadFeedbackImage).mockReset().mockResolvedValue('fu-1');
     vi.stubGlobal(
       'URL',
       Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }),
     );
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date(2026, 9, 14, 14, 5));
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('회의 중에 열면 회의 코드·회의 화면·현재 시각을 미리 채운다', () => {
+  it('회의 중에 열면 회의 화면을 고르고, 회의 코드를 자동 정보에 넣는다', async () => {
     const { result } = renderHook(() =>
       useBugReportViewModel({ meetingCode: 'abc12xyz', location: 'meeting' }),
     );
-    expect(result.current.fields.meetingCode).toBe('abc12xyz');
     expect(result.current.locations).toEqual(['meeting']);
-    expect(result.current.fields.occurredAt).toBe('2026-10-14 14:05');
+    await waitFor(() =>
+      expect(result.current.environment).toContainEqual({ label: '회의 코드', value: 'abc12xyz' }),
+    );
+    expect(result.current.environment.map((row) => row.label)).toContain('화면');
   });
 
   it('무슨 일과 발생 위치가 있어야 보낼 수 있다', () => {
@@ -92,15 +92,6 @@ describe('useBugReportViewModel', () => {
     expect(result.current.canSubmit).toBe(true);
     act(() => result.current.toggleLocation('home'));
     expect(result.current.canSubmit).toBe(false);
-  });
-
-  it('재현 단계를 더하고 고치고 지운다', () => {
-    const { result } = renderHook(() => useBugReportViewModel());
-    expect(result.current.steps).toEqual(['', '', '']);
-    act(() => result.current.setStep(0, '입장'));
-    act(() => result.current.addStep());
-    act(() => result.current.removeStep(1));
-    expect(result.current.steps).toEqual(['입장', '', '']);
   });
 
   it('이미지가 아니거나 너무 크거나 너무 많으면 받지 않는다', () => {
@@ -119,27 +110,27 @@ describe('useBugReportViewModel', () => {
     expect(result.current.imageError).toBe('count');
   });
 
-  it('보내면 이미지를 먼저 올리고 그 id 와 함께 접수한다', async () => {
+  it('보내면 이미지를 먼저 올리고, 자동 수집한 환경과 함께 접수한다', async () => {
     const { result } = renderHook(() =>
       useBugReportViewModel({ meetingCode: 'abc12xyz', location: 'meeting' }),
     );
     act(() => {
       result.current.setField('summary', ' 소리가 안 들려요 ');
-      result.current.setStep(0, '입장');
+      result.current.setField('detail', ' 입장하자마자 ');
       result.current.addImages([png()]);
     });
     await act(() => result.current.submit());
 
-    expect(uploadBugReportImage).toHaveBeenCalledTimes(1);
-    expect(submitBugReport).toHaveBeenCalledWith(
-      expect.objectContaining({
-        summary: '소리가 안 들려요',
-        locations: ['meeting'],
-        meetingCode: 'abc12xyz',
-        steps: ['입장'],
-        imageUploadIds: ['fu-1'],
-      }),
-    );
+    expect(uploadFeedbackImage).toHaveBeenCalledTimes(1);
+    const request = vi.mocked(submitBugReport).mock.calls[0][0];
+    expect(request).toMatchObject({
+      summary: '소리가 안 들려요',
+      locations: ['meeting'],
+      reproduce: '입장하자마자',
+      meetingCode: 'abc12xyz',
+      imageUploadIds: ['fu-1'],
+    });
+    expect(request.viewport).toMatch(/×/);
     expect(result.current.status).toBe('done');
   });
 
@@ -159,7 +150,7 @@ describe('useBugReportViewModel', () => {
     [413, 'too-large'],
     [500, 'failed'],
   ] as const)('접수 실패 %i 는 %s 로 알린다', async (status, kind) => {
-    vi.mocked(submitBugReport).mockRejectedValueOnce(new BugReportApiError(status, 'x'));
+    vi.mocked(submitBugReport).mockRejectedValueOnce(new FeedbackApiError(status, 'x'));
     const { result } = renderHook(() => useBugReportViewModel({ location: 'home' }));
     act(() => result.current.setField('summary', 'x'));
     await act(() => result.current.submit());
@@ -167,7 +158,7 @@ describe('useBugReportViewModel', () => {
     expect(result.current.errorKind).toBe(kind);
   });
 
-  it('reset 하면 새 리포트를 쓸 수 있게 비운다', async () => {
+  it('reset 하면 새 제보를 쓸 수 있게 비운다', async () => {
     const { result } = renderHook(() => useBugReportViewModel({ location: 'home' }));
     act(() => result.current.setField('summary', 'x'));
     await act(() => result.current.submit());
